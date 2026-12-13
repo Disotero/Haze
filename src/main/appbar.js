@@ -62,6 +62,26 @@ function taskbars() {
  * and hiding the window stops it from sliding up at the bottom edge.
  * The Win key and Start menu keep working.
  */
+function getTaskbarState() {
+  const bars = taskbars();
+  if (!bars.length) throw new Error("Windows taskbar windows were not found");
+  const state = Number(SHAppBarMessage(ABM_GETSTATE, appBarData(bars[0], {})));
+  if (!Number.isInteger(state) || state < 0) throw new Error("ABM_GETSTATE returned an invalid state");
+  return { state, visible: bars.map((hwnd) => Boolean(IsWindowVisible(hwnd))) };
+}
+
+function restoreTaskbarState(saved) {
+  const bars = taskbars();
+  if (!bars.length) throw new Error("Windows taskbar windows were not found during restore");
+  if (!saved || !Number.isInteger(saved.state) || !Array.isArray(saved.visible) ||
+      !saved.visible.length || !saved.visible.every((v) => typeof v === "boolean")) {
+    throw new Error("Invalid saved taskbar state");
+  }
+  SHAppBarMessage(ABM_SETSTATE, appBarData(bars[0], { lParam: saved.state }));
+  bars.forEach((hwnd, index) => ShowWindow(hwnd, (saved.visible[index] ?? saved.visible[0]) ? 5 : 0));
+  return true;
+}
+
 function taskbarAutoHide(on) {
   const bars = taskbars();
   if (!bars.length) return;
@@ -93,4 +113,4 @@ function peekTaskbar(ms = 15000) {
   key(VK_LWIN, true, true);
 }
 
-module.exports = { ABM_GETSTATE, ABM_SETSTATE, ABS_AUTOHIDE, EDGES, appBarRegister, appBarRemove, appBarSetPos, keepTaskbarHidden, peekTaskbar, peekUntil, taskbarAutoHide, taskbarCreatedMessage, taskbars };
+module.exports = { ABM_GETSTATE, ABM_SETSTATE, ABS_AUTOHIDE, EDGES, appBarRegister, appBarRemove, appBarSetPos, getTaskbarState, keepTaskbarHidden, peekTaskbar, peekUntil, restoreTaskbarState, taskbarAutoHide, taskbarCreatedMessage, taskbars };

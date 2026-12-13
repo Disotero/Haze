@@ -35,10 +35,27 @@ module.exports = {
   openStartMenu: input.openStartMenu,
   setCaptureExcluded: windows.setCaptureExcluded,
   taskbarAutoHide: appbar.taskbarAutoHide,
+  getTaskbarState: appbar.getTaskbarState,
+  restoreTaskbarState: appbar.restoreTaskbarState,
   keepTaskbarHidden: appbar.keepTaskbarHidden,
   peekTaskbar: appbar.peekTaskbar,
   setQuietHours: power.setQuietHours,
+  getQuietHoursState: power.getQuietHoursState,
+  restoreQuietHoursState: power.restoreQuietHoursState,
+  readCurrentUserRegistryValue: win32.readCurrentUserRegistryValue,
+  writeCurrentUserRegistryValue: win32.writeCurrentUserRegistryValue,
+  setToastNotificationsEnabled: (on) => {
+    const data = Buffer.alloc(4);
+    data.writeUInt32LE(on ? 1 : 0);
+    return win32.writeCurrentUserRegistryValue(
+      "Software\\Microsoft\\Windows\\CurrentVersion\\Notifications\\Settings",
+      "NOC_GLOBAL_SETTING_TOASTS_ENABLED",
+      { exists: true, type: 4, data: Array.from(data) }
+    );
+  },
   setDesktopIcons: wallpaper.setDesktopIcons,
+  isDesktopIconsVisible: wallpaper.isDesktopIconsVisible,
+  restoreDesktopIcons: wallpaper.restoreDesktopIcons,
   insetDesktopIcons: wallpaper.insetDesktopIcons,
   roundCorners: windows.roundCorners,
   watchWindows: windows.watchWindows,

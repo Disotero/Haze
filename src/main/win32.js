@@ -157,6 +157,10 @@ const ProcessIdToSessionId = kernel32.func("bool __stdcall ProcessIdToSessionId(
 const RegGetValueW = advapi32.func(
   "long __stdcall RegGetValueW(intptr hkey, str16 sub, str16 value, uint32 flags, _Out_ uint32 *type, _Out_ uint8_t *data, _Inout_ uint32 *size)"
 );
+const RegSetKeyValueW = advapi32.func(
+  "long __stdcall RegSetKeyValueW(intptr hkey, str16 sub, str16 value, uint32 type, uint8_t *data, uint32 size)"
+);
+const RegDeleteKeyValueW = advapi32.func("long __stdcall RegDeleteKeyValueW(intptr hkey, str16 sub, str16 value)");
 
 const GWL_STYLE = -16;
 
@@ -221,6 +225,9 @@ const PROCESS_QUERY_LIMITED_INFORMATION = 0x1000;
 const HKEY_CURRENT_USER = -0x7fffffff; // (HKEY)(LONG)0x80000001, sign-extended
 
 const RRF_RT_REG_BINARY = 0x08;
+const RRF_RT_ANY = 0x0000ffff;
+const ERROR_FILE_NOT_FOUND = 2;
+const ERROR_PATH_NOT_FOUND = 3;
 
 const KEYEVENTF_EXTENDEDKEY = 0x1;
 
@@ -322,4 +329,33 @@ function key(vk, up, extended) {
   keybd_event(vk, 0, (up ? KEYEVENTF_KEYUP : 0) | (extended ? KEYEVENTF_EXTENDEDKEY : 0), 0);
 }
 
-module.exports = { ABE_TOP, ABM_NEW, ABM_QUERYPOS, ABM_REMOVE, ABM_SETPOS, APPBARDATA, AttachThreadInput, CloseHandle, CombineRgn, CreateRectRgn, CreateRoundRectRgn, DWMWA_CLOAKED, DeleteObject, DwmGetWindowAttribute, DwmSetWindowAttribute, EXE_TTL, EnumWindows, EnumWindowsProc, FindWindowExW, FindWindowW, GWLP_HWNDPARENT, GWL_EXSTYLE, GWL_STYLE, GW_OWNER, GetClassNameW, GetClientRect, GetCurrentThreadId, GetForegroundWindow, GetKeyboardLayout, GetParent, GetSystemPowerStatus, GetWindow, GetWindowLongPtrW, GetWindowRect, GetWindowTextW, GetWindowThreadProcessId, HKEY_CURRENT_USER, HWND_BOTTOM, IsIconic, IsWindow, IsWindowVisible, IsZoomed, KEYEVENTF_EXTENDEDKEY, KEYEVENTF_KEYUP, LockWorkStation, OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION, PostMessageW, ProcessIdToSessionId, QueryFullProcessImageNameW, RECT, RRF_RT_REG_BINARY, RegGetValueW, RegisterWindowMessageW, SHAppBarMessage, SHELL_CLASSES, SMTO_NORMAL, SPIF_SENDCHANGE, SPI_GETDESKWALLPAPER, SPI_SETDESKWALLPAPER, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER, SWP_SHOWWINDOW, SW_MINIMIZE, SW_RESTORE, SendMessageTimeoutW, SetFocus, SetForegroundWindow, SetParent, SetWindowDisplayAffinity, SetWindowLongPtrW, SetWindowPos, SetWindowRgn, ShowWindow, ShowWindowAsync, SwitchToThisWindow, SystemParametersInfoW, VK_CONTROL, VK_LEFT, VK_LWIN, VK_RIGHT, WM_CLOSE, WS_CHILD, WS_EX_APPWINDOW, WS_EX_LAYERED, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_POPUP, advapi32, appBarData, className, dwmapi, exeCache, gdi32, hwndOf, isCloaked, kernel32, key, keybd_event, processPath, queryProcessPath, shell32, user32, windowPid, windowText };
+function readCurrentUserRegistryValue(sub, value) {
+  const type = [0];
+  const data = Buffer.alloc(64 * 1024);
+  const size = [data.length];
+  const code = Number(RegGetValueW(HKEY_CURRENT_USER, sub, value, RRF_RT_ANY, type, data, size));
+  if (code === ERROR_FILE_NOT_FOUND || code === ERROR_PATH_NOT_FOUND) return { exists: false };
+  if (code !== 0) throw new Error(`RegGetValueW failed (${code}) for HKCU\\${sub}\\${value}`);
+  if (!Number.isInteger(size[0]) || size[0] < 0 || size[0] > data.length) throw new Error("RegGetValueW returned an invalid size");
+  return { exists: true, type: type[0], data: Array.from(data.subarray(0, size[0])) };
+}
+
+function writeCurrentUserRegistryValue(sub, value, saved) {
+  if (!saved || saved.exists === false) {
+    const code = Number(RegDeleteKeyValueW(HKEY_CURRENT_USER, sub, value));
+    if (code !== 0 && code !== ERROR_FILE_NOT_FOUND && code !== ERROR_PATH_NOT_FOUND) {
+      throw new Error(`RegDeleteKeyValueW failed (${code}) for HKCU\\${sub}\\${value}`);
+    }
+    return true;
+  }
+  if (!Number.isInteger(saved.type) || !Array.isArray(saved.data) || saved.data.length > 64 * 1024 ||
+      !saved.data.every((byte) => Number.isInteger(byte) && byte >= 0 && byte <= 255)) {
+    throw new Error("Invalid saved registry value");
+  }
+  const data = Buffer.from(saved.data);
+  const code = Number(RegSetKeyValueW(HKEY_CURRENT_USER, sub, value, saved.type, data, data.length));
+  if (code !== 0) throw new Error(`RegSetKeyValueW failed (${code}) for HKCU\\${sub}\\${value}`);
+  return true;
+}
+
+module.exports = { ABE_TOP, ABM_NEW, ABM_QUERYPOS, ABM_REMOVE, ABM_SETPOS, APPBARDATA, AttachThreadInput, CloseHandle, CombineRgn, CreateRectRgn, CreateRoundRectRgn, DWMWA_CLOAKED, DeleteObject, DwmGetWindowAttribute, DwmSetWindowAttribute, EXE_TTL, EnumWindows, EnumWindowsProc, FindWindowExW, FindWindowW, GWLP_HWNDPARENT, GWL_EXSTYLE, GWL_STYLE, GW_OWNER, GetClassNameW, GetClientRect, GetCurrentThreadId, GetForegroundWindow, GetKeyboardLayout, GetParent, GetSystemPowerStatus, GetWindow, GetWindowLongPtrW, GetWindowRect, GetWindowTextW, GetWindowThreadProcessId, HKEY_CURRENT_USER, HWND_BOTTOM, IsIconic, IsWindow, IsWindowVisible, IsZoomed, KEYEVENTF_EXTENDEDKEY, KEYEVENTF_KEYUP, LockWorkStation, OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION, PostMessageW, ProcessIdToSessionId, QueryFullProcessImageNameW, RECT, RRF_RT_ANY, RRF_RT_REG_BINARY, RegDeleteKeyValueW, RegGetValueW, RegSetKeyValueW, RegisterWindowMessageW, SHAppBarMessage, SHELL_CLASSES, SMTO_NORMAL, SPIF_SENDCHANGE, SPI_GETDESKWALLPAPER, SPI_SETDESKWALLPAPER, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER, SWP_SHOWWINDOW, SW_MINIMIZE, SW_RESTORE, SendMessageTimeoutW, SetFocus, SetForegroundWindow, SetParent, SetWindowDisplayAffinity, SetWindowLongPtrW, SetWindowPos, SetWindowRgn, ShowWindow, ShowWindowAsync, SwitchToThisWindow, SystemParametersInfoW, VK_CONTROL, VK_LEFT, VK_LWIN, VK_RIGHT, WM_CLOSE, WS_CHILD, WS_EX_APPWINDOW, WS_EX_LAYERED, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_POPUP, advapi32, appBarData, className, dwmapi, exeCache, gdi32, hwndOf, isCloaked, kernel32, key, keybd_event, processPath, queryProcessPath, readCurrentUserRegistryValue, shell32, user32, windowPid, windowText, writeCurrentUserRegistryValue };
