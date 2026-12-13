@@ -48,7 +48,7 @@ test("disabling a feature restores only its group and keeps other snapshots", (t
   const f = fixture(t);
   f.store.ensure("taskbar");
   f.store.ensure("dnd");
-  assert.deepEqual(f.store.restoreGroup("taskbar"), { ok: false, restored: ["taskbar"], failed: ["dnd"] });
+  assert.deepEqual(f.store.restoreGroup("taskbar"), { ok: true, restored: ["taskbar"], failed: [], pending: ["dnd"] });
   assert.deepEqual(Object.keys(JSON.parse(fs.readFileSync(f.file, "utf8")).groups), ["dnd"]);
 });
 

@@ -57,39 +57,43 @@ function createSystemStateStore({ file, capture, restore, log = () => {} }) {
       try {
         persist(next);
         cached = next;
-        return { ok: false, restored: [], failed: Object.keys(groups) };
+        return { ok: true, pending: Object.keys(groups), failed: [] };
       } catch (error) {
         log("could not update recovery file after partial restoration", error);
         cached = original;
-        return { ok: false, restored: [], failed: Object.keys(original.groups) };
+        return { ok: false, pending: Object.keys(original.groups), failed: Object.keys(original.groups) };
       }
     }
     try {
       fs.rmSync(file, { force: true });
       cached = { version: 1, groups: {} };
-      return { ok: true, restored: [], failed: [] };
+      return { ok: true, pending: [], failed: [] };
     } catch (error) {
       log("could not remove completed recovery file", error);
       cached = original;
-      return { ok: false, restored: [], failed: Object.keys(original.groups) };
+      return { ok: false, pending: Object.keys(original.groups), failed: Object.keys(original.groups) };
     }
   }
 
   function restoreGroup(group) {
     if (!GROUPS.has(group)) throw new Error(`Unknown Windows state group: ${group}`);
     const saved = current();
-    if (!Object.hasOwn(saved.groups, group)) return { ok: true, restored: [], failed: [] };
+    if (!Object.hasOwn(saved.groups, group)) {
+      return { ok: true, restored: [], failed: [], pending: Object.keys(saved.groups) };
+    }
     try {
       const result = restore(group, saved.groups[group]);
       if (result === false) throw new Error("restore adapter returned false");
     } catch (error) {
       log(`restore of ${group} failed; saved state retained for the next launch`, error);
-      return { ok: false, restored: [], failed: [group] };
+      return { ok: false, restored: [], failed: [group], pending: Object.keys(saved.groups) };
     }
     const remaining = { ...saved.groups };
     delete remaining[group];
     const result = saveRemaining(remaining, saved);
-    return result.ok ? { ...result, restored: [group] } : result;
+    return result.ok
+      ? { ok: true, restored: [group], failed: [], pending: result.pending }
+      : { ...result, restored: [] };
   }
 
   function ensure(group) {
