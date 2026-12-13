@@ -22,7 +22,7 @@ function createSystemStateStore({ file, capture, restore, log = () => {} }) {
     try {
       parsed = JSON.parse(raw);
     } catch (error) {
-      throw new Error(`Windows recovery file is not valid JSON: ${error.message}`);
+      throw new Error(`Windows recovery file is not valid JSON: ${error.message}`, { cause: error });
     }
     if (!isRecord(parsed) || parsed.version !== 1 || !isRecord(parsed.groups)) {
       throw new Error("Windows recovery file has an unsupported shape or version");
