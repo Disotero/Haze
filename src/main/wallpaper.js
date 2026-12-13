@@ -1,7 +1,7 @@
 // The wallpaper layer inside Explorer's desktop (WorkerW / Progman) and the
 // desktop icon view.
 const koffi = require("koffi");
-const { EnumWindows, EnumWindowsProc, FindWindowExW, FindWindowW, GWL_EXSTYLE, GWL_STYLE, GetClientRect, GetParent, GetWindowLongPtrW, GetWindowRect, IsWindow, SMTO_NORMAL, SPIF_SENDCHANGE, SPI_GETDESKWALLPAPER, SPI_SETDESKWALLPAPER, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER, SWP_SHOWWINDOW, SendMessageTimeoutW, SetParent, SetWindowLongPtrW, SetWindowPos, ShowWindow, SystemParametersInfoW, WS_CHILD, WS_EX_LAYERED, WS_POPUP, hwndOf } = require("./win32");
+const { EnumWindows, EnumWindowsProc, FindWindowExW, FindWindowW, GWL_EXSTYLE, GWL_STYLE, GetClientRect, GetParent, GetWindowLongPtrW, GetWindowRect, IsWindow, IsWindowVisible, SMTO_NORMAL, SPIF_SENDCHANGE, SPI_GETDESKWALLPAPER, SPI_SETDESKWALLPAPER, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER, SWP_SHOWWINDOW, SendMessageTimeoutW, SetParent, SetWindowLongPtrW, SetWindowPos, ShowWindow, SystemParametersInfoW, WS_CHILD, WS_EX_LAYERED, WS_POPUP, hwndOf } = require("./win32");
 
 /**
  * Locate the window that hosts the wallpaper layer. Asking Progman with
@@ -142,4 +142,19 @@ function setDesktopIcons(visible) {
   return Boolean(list);
 }
 
-module.exports = { attachToWallpaper, desktopIconList, findWallpaperHost, insetDesktopIcons, isStillAttached, makeChild, refreshSystemWallpaper, setDesktopIcons };
+function isDesktopIconsVisible() {
+  const list = desktopIconList();
+  if (!list) throw new Error("Windows desktop icon list was not found");
+  return Boolean(IsWindowVisible(list));
+}
+
+function restoreDesktopIcons(visible) {
+  if (typeof visible !== "boolean") throw new Error("Invalid saved desktop-icon visibility");
+  const list = desktopIconList();
+  if (!list) throw new Error("Windows desktop icon list was not found during restore");
+  ShowWindow(list, visible ? 5 : 0);
+  if (Boolean(IsWindowVisible(list)) !== visible) throw new Error("Windows did not restore desktop-icon visibility");
+  return true;
+}
+
+module.exports = { attachToWallpaper, desktopIconList, findWallpaperHost, insetDesktopIcons, isDesktopIconsVisible, isStillAttached, makeChild, refreshSystemWallpaper, restoreDesktopIcons, setDesktopIcons };

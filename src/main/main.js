@@ -28,6 +28,7 @@ const desktop = require("./desktop");
 const system = require("./system");
 const { isPlainObject, checkMenuTemplate, sanitizeRect, sanitizeRects } = require("./validate");
 const { startMediaBridge } = require("./media");
+const { createSystemStateStore } = require("./system-state");
 const { startPsBridge } = require("./psbridge");
 const { fetchWeather, geocode } = require("./weather");
 const we = require("./wallpaperengine");
@@ -156,6 +157,64 @@ process.on("unhandledRejection", (e) => logError("unhandledRejection", e));
 settings.setLogger(logError);
 setToolLogger(logError);
 poller.setLogger((name, e) => logError(`poll ${name}`, e));
+
+let windowsState = null;
+const TOASTS_REGISTRY_KEY = "Software\\Microsoft\\Windows\\CurrentVersion\\Notifications\\Settings";
+const TOASTS_REGISTRY_VALUE = "NOC_GLOBAL_SETTING_TOASTS_ENABLED";
+
+function captureWindowsState(group) {
+  if (group === "taskbar") return desktop.getTaskbarState();
+  if (group === "desktopIcons") return { visible: desktop.isDesktopIconsVisible() };
+  if (group === "dnd") {
+    return {
+      quietHours: desktop.getQuietHoursState(),
+      toastNotifications: desktop.readCurrentUserRegistryValue(TOASTS_REGISTRY_KEY, TOASTS_REGISTRY_VALUE),
+    };
+  }
+  throw new Error(`Unknown Windows state group: ${group}`);
+}
+
+function restoreWindowsState(group, saved) {
+  if (group === "taskbar") return desktop.restoreTaskbarState(saved);
+  if (group === "desktopIcons") return desktop.restoreDesktopIcons(saved.visible);
+  if (group === "dnd") {
+    desktop.restoreQuietHoursState(saved.quietHours);
+    desktop.writeCurrentUserRegistryValue(TOASTS_REGISTRY_KEY, TOASTS_REGISTRY_VALUE, saved.toastNotifications);
+    return true;
+  }
+  throw new Error(`Unknown Windows state group: ${group}`);
+}
+
+function initWindowsStateStore() {
+  windowsState = createSystemStateStore({
+    file: path.join(app.getPath("userData"), "windows-state.json"),
+    capture: captureWindowsState,
+    restore: restoreWindowsState,
+    log: (message, error) => logError("windows state", `${message}: ${error?.message || error}`),
+  });
+}
+
+function ensureWindowsState(group) {
+  try {
+    if (!windowsState) throw new Error("Windows recovery store has not been initialized");
+    return windowsState.ensure(group);
+  } catch (error) {
+    logError(`windows state snapshot ${group}`, error);
+    return false;
+  }
+}
+
+function restoreWindowsGroup(group) {
+  try {
+    if (!windowsState) throw new Error("Windows recovery store has not been initialized");
+    const result = windowsState.restoreGroup(group);
+    if (!result.ok && result.failed.length) logError(`windows state restore ${group}`, "saved snapshot retained for retry");
+    return result.ok;
+  } catch (error) {
+    logError(`windows state restore ${group}`, error);
+    return false;
+  }
+}
 
 if (!app.requestSingleInstanceLock() || process.argv.includes("--quit")) {
   app.quit();
@@ -652,6 +711,14 @@ function createTray() {
 
 function applySettings(patch) {
   const before = settings.get();
+  const managedGroups = [
+    ["hideTaskbar", "taskbar"],
+    ["hideDesktopIcons", "desktopIcons"],
+    ["dnd", "dnd"],
+  ];
+  for (const [key, group] of managedGroups) {
+    if (Object.hasOwn(patch, key) && Boolean(patch[key]) !== Boolean(before[key]) && !ensureWindowsState(group)) return before;
+  }
   const next = settings.update(patch);
   // A failed save changed nothing (settings.lastError() says why).
   if (next === before) return next;
@@ -684,8 +751,14 @@ function applySettings(patch) {
     syncThrottling();
     if (status) status.send(`slow ${next.lowPower ? 1 : 0}`);
   }
-  if ("hideDesktopIcons" in patch) desktop.setDesktopIcons(!next.hideDesktopIcons);
-  if ("hideTaskbar" in patch) desktop.taskbarAutoHide(next.hideTaskbar);
+  if ("hideDesktopIcons" in patch) {
+    if (next.hideDesktopIcons) desktop.setDesktopIcons(false);
+    else restoreWindowsGroup("desktopIcons");
+  }
+  if ("hideTaskbar" in patch) {
+    if (next.hideTaskbar) desktop.taskbarAutoHide(true);
+    else restoreWindowsGroup("taskbar");
+  }
   if ("dnd" in patch) applyDnd(next.dnd);
   if ("gameMode" in patch) updateCover(); // game mode on/off takes effect at once
   if ("wallpaperSound" in patch && next.wallpaper.type === "we") we.setMuted(!next.wallpaperSound);
@@ -878,7 +951,7 @@ function updateCover() {
   const fg = desktop.foreground();
   const capture = CAPTURE_TOOLS.test(fg.exe);
   // Explorer re-shows the taskbar now and then (Start menu, restart).
-  if (s.hideTaskbar) desktop.keepTaskbarHidden();
+  if (s.hideTaskbar && ensureWindowsState("taskbar")) desktop.keepTaskbarHidden();
   let coversScreen = false;
   let coversWork = false;
   let coversAll = false;
@@ -934,7 +1007,7 @@ function watchDesktop() {
     pinLayers();
   }
   // A restarted Explorer shows its icons again.
-  if (settings.get().hideDesktopIcons) desktop.setDesktopIcons(false);
+  if (settings.get().hideDesktopIcons && ensureWindowsState("desktopIcons")) desktop.setDesktopIcons(false);
 }
 
 // ── Desktop icons vs. a non-reserving bar ─────────────────────────────────
@@ -956,11 +1029,20 @@ function syncIconInset(force = false) {
 // builds); alarms from Cozy still ring.
 
 function applyDnd(on) {
-  desktop.setQuietHours(on);
-  return runTool("reg", [
-    "add", "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Notifications\\Settings", "/v",
-    "NOC_GLOBAL_SETTING_TOASTS_ENABLED", "/t", "REG_DWORD", "/d", on ? "0" : "1", "/f",
-  ]);
+  if (!on) return restoreWindowsGroup("dnd");
+  if (!ensureWindowsState("dnd")) return false;
+  let ok = true;
+  if (!desktop.setQuietHours(true)) {
+    logError("DND", "Windows Focus Assist state could not be updated");
+    ok = false;
+  }
+  try {
+    desktop.setToastNotificationsEnabled(false);
+  } catch (error) {
+    logError("DND notifications", error);
+    ok = false;
+  }
+  return ok;
 }
 
 // ── Top bar data ───────────────────────────────────────────────────────────
@@ -1795,31 +1877,29 @@ function lockFile() {
  * settings file (it may be corrupt, with no .bak either), and restoring
  * something that wasn't hidden is harmless — the Win32 calls are idempotent.
  */
-function restoreWindows(s, force = false) {
-  const steps = [
-    ["taskbar", force || s.hideTaskbar, () => desktop.taskbarAutoHide(false)],
-    ["dnd", force || s.dnd, () => applyDnd(false)],
-    ["desktop icons", force || s.hideDesktopIcons, () => desktop.setDesktopIcons(true)],
-    ["icon inset", true, () => desktop.insetDesktopIcons({})],
-  ];
-  for (const [name, needed, fn] of steps) {
-    if (!needed) continue;
-    try {
-      fn();
-    } catch (e) {
-      logError(`restore ${name}`, e);
-    }
+function restoreWindows() {
+  const result = windowsState ? windowsState.restore() : { ok: false, restored: [], failed: ["recovery-store"] };
+  try {
+    desktop.insetDesktopIcons({});
+  } catch (error) {
+    logError("restore desktop icon inset", error);
   }
+  return result;
 }
 
 function recoverFromCrash() {
-  if (!fs.existsSync(lockFile())) return false;
-  logError("start", "the previous run didn't quit cleanly; restoring the taskbar, desktop icons and notifications");
-  // Unconditionally: the previous run may have crashed with the taskbar
-  // hidden AND the settings unreadable (corrupt, no .bak) — the settings-driven
-  // restore would then be skipped and the user left with no taskbar.
-  restoreWindows(settings.get(), true);
-  return true;
+  const hadLock = fs.existsSync(lockFile());
+  let pending = false;
+  try {
+    pending = windowsState && windowsState.hasPending();
+  } catch (error) {
+    logError("start recovery", error);
+  }
+  if (!hadLock && !pending) return false;
+  if (hadLock) logError("start", "the previous run didn't quit cleanly; restoring the saved Windows state");
+  const result = restoreWindows();
+  if (!result.ok) logError("start recovery", `some Windows settings still need restoration: ${result.failed.join(", ")}`);
+  return hadLock;
 }
 
 function writeLock() {
@@ -1846,8 +1926,9 @@ function start() {
   migrateUserData();
   const fresh = settings.isFirstRun();
   settings.load();
+  initWindowsStateStore();
   if (process.argv.includes("--restore")) {
-    restoreWindows(settings.get());
+    restoreWindows();
     fs.rmSync(lockFile(), { force: true });
     return app.exit(0);
   }
@@ -1865,8 +1946,8 @@ function start() {
   createTray();
   syncStatusBridge();
 
-  if (s.hideTaskbar) desktop.taskbarAutoHide(true);
-  if (s.hideDesktopIcons) desktop.setDesktopIcons(false);
+  if (s.hideTaskbar && ensureWindowsState("taskbar")) desktop.taskbarAutoHide(true);
+  if (s.hideDesktopIcons && ensureWindowsState("desktopIcons")) desktop.setDesktopIcons(false);
   if (s.dnd) applyDnd(true);
   clockwork.restore();
   // After the layers are up, so the tour opens over a finished desktop.
@@ -1936,8 +2017,7 @@ app.on("before-quit", () => {
     }
   };
   // Leave Windows as we found it — the parts a user can't easily fix first.
-  const s = settings.get();
-  step("restore", () => restoreWindows(s));
+  step("restore", () => restoreWindows());
   // Give back the top strip; a stale app bar keeps it reserved until Explorer restarts.
   step("topbar", () => topbar.destroy());
   step("dock", () => dock.destroy());
