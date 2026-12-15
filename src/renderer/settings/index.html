@@ -36,6 +36,8 @@
         <button type="button" data-page="weather"><i aria-hidden="true" data-icon="cloud"></i>Погода</button>
         <button type="button" data-page="clocks"><i aria-hidden="true" data-icon="globe"></i>Мировое время</button>
         <button type="button" data-page="profile"><i aria-hidden="true" data-icon="user"></i>Профиль</button>
+        <div class="group">Интеграции</div>
+        <button type="button" data-page="dibilkin"><i aria-hidden="true" data-icon="plug"></i>Дебилкин</button>
         <div class="group">Haze</div>
         <button type="button" data-page="system"><i aria-hidden="true" data-icon="gear"></i>Система</button>
         <button type="button" data-page="about"><i aria-hidden="true" data-icon="info"></i>О Haze</button>
@@ -228,6 +230,36 @@
           <div class="row"><span>Обложка<small id="bannerPath">градиент палитры</small></span>
             <div class="actions"><button class="btn ghost" data-clear="bannerPath">Сбросить</button><button class="btn" data-pick="bannerPath">Фото…</button><button class="btn" data-pick="bannerPath" data-kind="folder">Папка…</button></div>
           </div>
+        </div>
+      </section>
+
+      <!-- ── Дебилкин ── -->
+      <section data-page="dibilkin">
+        <header><h1>Дебилкин</h1><p>Виджет с балансом Мёда и действиями киновечера через публичный API панели. Токен хранится зашифрованным (Windows DPAPI) и не покидает Haze.</p></header>
+
+        <!-- Форма подключения -->
+        <div class="card" id="dibConnectCard">
+          <label class="row"><span>Адрес панели<small>Например, https://panel.example.ru — без слэша на конце</small></span>
+            <div class="actions"><input type="url" id="dibPanel" placeholder="https://…" autocomplete="off" spellcheck="false" /></div></label>
+          <label class="row"><span>Токен API<small>Профиль → «Внешние API» → «Создать токен»; показывается один раз</small></span>
+            <div class="actions"><input type="password" id="dibToken" autocomplete="off" placeholder="dib_…" /></div></label>
+          <div class="row"><span>Подключение<small id="dibConnectHint">Запрос к /api/v1/me проверит адрес и токен</small></span>
+            <div class="actions"><button class="btn" id="dibConnect">Проверить и подключить</button></div></div>
+        </div>
+
+        <!-- Состояние подключения -->
+        <div class="card" id="dibStateCard" hidden>
+          <div class="row"><span>Аккаунт<small>Кому принадлежит токен</small></span><b id="dibUser"></b></div>
+          <div class="row"><span>Discord ID</span><b id="dibDiscord" class="num"></b></div>
+          <div class="row"><span>Гильдия<small>Первая одобренная гильдия аккаунта</small></span><b id="dibGuild" class="num"></b></div>
+          <div class="row"><span>Панель</span><b id="dibPanelNow" class="num"></b></div>
+          <div class="row stack"><span>Права токена (scopes)<small>Выдаются при создании токена в панели</small></span>
+            <div class="seg small wrap" id="dibScopes"></div></div>
+          <div class="row"><span>Соединение<small id="dibTestResult"></small></span>
+            <div class="actions">
+              <button class="btn ghost" id="dibTest">Проверить соединение</button>
+              <button class="btn ghost" id="dibDisconnect">Отключить и удалить токен</button>
+            </div></div>
         </div>
       </section>
 

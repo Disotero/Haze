@@ -141,6 +141,7 @@ const WIDGET_ICONS = {
   worldClock: "🌍", search: "🔎", analog: "⏰", pomodoro: "🍅", profile: "👤", quote: "💬", photo: "🖼",
   converter: "🔁", news: "📰", net: "📶", stocks: "📈", sports: "⚽", esports: "🎮", phone: "📱",
   sound: "🔊", soundStrip: "🎚",
+  dibilkin: "🍯",
 };
 
 // ── Per-widget settings ────────────────────────────────────────────────────
@@ -713,6 +714,111 @@ $("#cityQuery").addEventListener("keydown", (e) => {
 $("#weatherSite").innerHTML = [["off", "Ничего не открывать"], ...Object.entries(WEATHER_SITES).map(([k, v]) => [k, v.name]), ["custom", "Свой адрес…"]]
   .map(([v, name]) => `<option value="${v}">${esc(name)}</option>`)
   .join("");
+
+// ── Дебилкин ──────────────────────────────────────────────────────────────
+// Адрес и токен уходят в main-процесс одним запросом; назад возвращается
+// только состояние. Токен не показывается повторно и не остаётся в DOM.
+
+const SCOPE_NAMES = {
+  "honey:balance": "Баланс и профиль",
+  "movienight:manage": "Запуск сбора",
+  "movienight:backlog": "Бэклог",
+  "movienight:wishlist": "Желаемое",
+  "quotes:add": "Цитаты",
+};
+
+const dibErr = (e) => String(e?.message || e).replace(/^Error invoking remote method '[^']+': (Error: )?/, "");
+
+function fillDibilkinState(st) {
+  const a = st.account;
+  $("#dibUser").textContent = a?.username || "—";
+  $("#dibDiscord").textContent = a?.discordId || "—";
+  $("#dibGuild").textContent = a?.guildId || "—";
+  $("#dibPanelNow").textContent = st.panel || "—";
+  $("#dibScopes").innerHTML = st.scopes
+    .map(({ scope, granted }) => {
+      const name = esc(SCOPE_NAMES[scope] || scope);
+      return `<button class="${granted ? "on" : ""}" title="${granted ? "Это право у токена есть" : "Этого права у токена нет — действие работать не будет"}" disabled>${name}</button>`;
+    })
+    .join("");
+}
+
+async function renderDibilkin() {
+  let st;
+  try {
+    st = await window.cozy.dibilkinStatus();
+  } catch {
+    return;
+  }
+  $("#dibConnectCard").hidden = st.connected;
+  $("#dibStateCard").hidden = !(st.connected || st.revoked);
+  if (st.connected || st.revoked) fillDibilkinState(st);
+  if (st.revoked) $("#dibConnectHint").textContent = "Токен отозван или неверен — создайте новый в панели и подключите";
+  else if (st.connected) $("#dibConnectHint").textContent = "Подключено";
+  else {
+    $("#dibConnectHint").textContent = "Запрос к /api/v1/me проверит адрес и токен";
+    if (document.activeElement !== $("#dibPanel")) $("#dibPanel").value = st.panel || "";
+  }
+}
+
+$("#dibConnect").onclick = async () => {
+  const panel = $("#dibPanel").value.trim();
+  const token = $("#dibToken").value.trim();
+  const hint = $("#dibConnectHint");
+  if (!panel) return (hint.textContent = "Введите адрес панели");
+  if (!token) return (hint.textContent = "Введите токен из панели");
+  hint.textContent = "Проверяю адрес и токен…";
+  $("#dibConnect").disabled = true;
+  let out;
+  try {
+    const r = await window.cozy.dibilkinConnect(panel, token);
+    if (r.ok) {
+      $("#dibToken").value = ""; // токен не остаётся в поле после подключения
+      $("#dibPanel").value = "";
+      out = "Подключено";
+      toast("Дебилкин подключён");
+    } else out = r.error || "Не удалось подключиться";
+  } catch (e) {
+    out = dibErr(e) || "Не удалось подключиться";
+  }
+  hint.textContent = out;
+  $("#dibConnect").disabled = false;
+  renderDibilkin();
+};
+// Enter в поле токена — то же, что кнопка: подключаем сразу, не дожидаясь клика.
+$("#dibToken").addEventListener("keydown", (e) => {
+  if (e.key === "Enter") $("#dibConnect").click();
+});
+
+$("#dibTest").onclick = async () => {
+  const out = $("#dibTestResult");
+  out.textContent = "Проверяю…";
+  $("#dibTest").disabled = true;
+  try {
+    const r = await window.cozy.dibilkinAccount(true);
+    out.textContent = r.ok ? `Панель отвечает — ${r.account?.username || "ок"}` : r.error || "Ошибка";
+  } catch (e) {
+    out.textContent = dibErr(e) || "Ошибка";
+  }
+  $("#dibTest").disabled = false;
+};
+
+$("#dibDisconnect").onclick = async () => {
+  $("#dibDisconnect").disabled = true;
+  try {
+    await window.cozy.dibilkinDisconnect();
+    $("#dibToken").value = "";
+    toast("Дебилкин отключён, токен удалён");
+  } catch (e) {
+    toast(dibErr(e) || "Не удалось отключиться", 4000);
+  }
+  $("#dibDisconnect").disabled = false;
+  renderDibilkin();
+};
+
+// Подключение могло смениться из другого окна (виджет): перерисовать.
+window.cozy.onDibilkin(() => renderDibilkin());
+renderDibilkin();
 
 // ── Static handlers ────────────────────────────────────────────────────────
 
