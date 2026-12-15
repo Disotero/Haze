@@ -26,6 +26,19 @@ contextBridge.exposeInMainWorld("cozy", {
   onWeather: on("weather"),
   onWeatherError: on("weather:error"),
 
+  // Дебилкин: узкие методы; токен живёт в main-процессе и сюда не попадает.
+  dibilkinStatus: () => ipcRenderer.invoke("dibilkin:status"),
+  dibilkinConnect: (panel, token) => ipcRenderer.invoke("dibilkin:connect", panel, token),
+  dibilkinAccount: (refresh) => ipcRenderer.invoke("dibilkin:account", refresh === true),
+  dibilkinBalance: (force) => ipcRenderer.invoke("dibilkin:balance", force === true),
+  dibilkinStart: (maxPerUser, mode) => ipcRenderer.invoke("dibilkin:movienight:start", maxPerUser, mode),
+  dibilkinBacklog: (title) => ipcRenderer.invoke("dibilkin:movienight:backlog", title),
+  dibilkinWishlist: (title) => ipcRenderer.invoke("dibilkin:movienight:wishlist", title),
+  dibilkinQuote: (author, text) => ipcRenderer.invoke("dibilkin:quotes", author, text),
+  dibilkinDisconnect: () => ipcRenderer.invoke("dibilkin:disconnect"),
+  onDibilkin: on("dibilkin"),
+  openSettingsPage: (page) => ipcRenderer.send("open:settings:page", page),
+
   onStats: on("stats"),
   getProfile: () => ipcRenderer.invoke("profile:get"),
 

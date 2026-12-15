@@ -38,6 +38,7 @@ const { createClockwork } = require("./clockwork");
 const { iconFor, linkTarget } = require("./appicons");
 const { createBrowserShell } = require("./browser");
 const feeds = require("./feeds");
+const { createDibilkin } = require("./dibilkin");
 
 const RENDERER = path.join(__dirname, "..", "renderer");
 const PRELOAD = path.join(__dirname, "..", "preload.js");
@@ -97,6 +98,14 @@ const clockwork = createClockwork({
   applySettings: (patch) => applySettings(patch),
   broadcast,
   sleepNow: () => runPower("sleep"),
+});
+
+// Дебилкин: всё общение с панелью — только в main-процессе; renderer видит
+// состояние через узкие IPC-каналы и никогда не видит токен.
+const dibilkin = createDibilkin({
+  settings,
+  onChange: (st) => broadcast("dibilkin", st),
+  logError,
 });
 
 // Errors go to %APPDATA%\Haze\errors.log instead of a blocking error dialog.
@@ -1166,6 +1175,18 @@ function registerIpc() {
   ipcMain.handle("weather:error", () => weatherError);
   ipcMain.handle("weather:refresh", () => refreshWeather());
   ipcMain.handle("weather:geocode", (_e, q) => geocode(q));
+
+  // Дебилкин: узкие операции — статус без токена, подключение, данные и
+  // действия. Сетевые ошибки приходят как { ok:false, error }, не как throw.
+  ipcMain.handle("dibilkin:status", () => dibilkin.status());
+  ipcMain.handle("dibilkin:connect", (_e, panel, token) => dibilkin.connect(panel, token));
+  ipcMain.handle("dibilkin:account", (_e, refresh) => dibilkin.getAccount(refresh === true));
+  ipcMain.handle("dibilkin:balance", (_e, force) => dibilkin.getBalance(force === true));
+  ipcMain.handle("dibilkin:movienight:start", (_e, maxPerUser, mode) => dibilkin.startMovieNight({ maxPerUser, mode }));
+  ipcMain.handle("dibilkin:movienight:backlog", (_e, title) => dibilkin.addBacklog(title));
+  ipcMain.handle("dibilkin:movienight:wishlist", (_e, title) => dibilkin.addWishlist(title));
+  ipcMain.handle("dibilkin:quotes", (_e, author, text) => dibilkin.addQuote(author, text));
+  ipcMain.handle("dibilkin:disconnect", () => dibilkin.disconnect());
   ipcMain.handle("wallpaper:paused", () => paused);
   ipcMain.handle("profile:get", () => ({
     user: os.userInfo().username,
@@ -1188,6 +1209,10 @@ function registerIpc() {
     if (win && !win.isDestroyed() && win.isVisible()) rearmWidgets();
   });
   ipcMain.on("open:settings", openSettings);
+  // Виджет без подключения ведёт прямо на свою страницу настроек.
+  ipcMain.on("open:settings:page", (_e, page) => {
+    if (typeof page === "string" && /^[\w-]{1,40}$/.test(page)) openSettings(page);
+  });
   ipcMain.handle("welcome:info", () => ({ weChosen: weChosenOnFirstRun }));
   ipcMain.on("welcome:show", openWelcome);
   ipcMain.on("welcome:done", closeWelcome);
@@ -1958,6 +1983,7 @@ function start() {
 
   wasOnline = net.isOnline();
   refreshWeather();
+  dibilkin.init();
   startTimers();
   // React the instant a window maximizes, goes fullscreen or comes back,
   // instead of waiting for the next poll. Dragging a window sends hundreds
