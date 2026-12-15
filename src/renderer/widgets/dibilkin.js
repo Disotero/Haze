@@ -168,10 +168,18 @@ export function dibilkinWidget() {
     if (!st.connected) {
       balance = null;
       closeForms();
-      status.innerHTML = st.revoked
-        ? 'Токен отозван или неверен.<br><button class="pill dib-setup">Подключить заново</button>'
-        : 'Интеграция не подключена.<br><button class="pill dib-setup">Настроить</button>';
-      status.querySelector(".dib-setup").onclick = () => window.cozy.openSettingsPage("dibilkin");
+      // Статические строки без пользовательских данных — но собираем их через
+      // DOM-узлы (textContent), чтобы не приносить новых innerHTML-предупреждений.
+      status.replaceChildren();
+      status.append(
+        document.createTextNode(st.revoked ? "Токен отозван или неверен." : "Интеграция не подключена."),
+        document.createElement("br"),
+      );
+      const btn = document.createElement("button");
+      btn.className = "pill dib-setup";
+      btn.textContent = st.revoked ? "Подключить заново" : "Настроить";
+      btn.onclick = () => window.cozy.openSettingsPage("dibilkin");
+      status.append(btn);
     }
   }
 
