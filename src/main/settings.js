@@ -77,7 +77,11 @@ const DEFAULTS = {
     news: false,
     sound: false,
     soundStrip: false,
+    dibilkin: false,
   },
+  // Дебилкин: адрес панели пользователя; сам API-токен хранится отдельно,
+  // зашифрованным через safeStorage (src/main/dibilkin.js) — не здесь.
+  dibilkin: { panel: "" },
   notes: "",
   todos: [], // [{ id, text, done }]
   // [{ id, time: "07:30", days: [1..7] (Mon=1; empty = once), label, on }]
@@ -209,6 +213,7 @@ function normalize(s) {
     s.sizes[id] = mapOf(z, (v) => finite(v) && v > 0);
     if (!Object.keys(s.sizes[id]).length) delete s.sizes[id];
   }
+  s.dibilkin = { panel: str(s.dibilkin.panel).slice(0, 2048) };
   s.dateNotes = mapOf(s.dateNotes, (t) => typeof t === "string" && t !== "");
   if (s.powerTimer !== null && !(isPlain(s.powerTimer) && finite(s.powerTimer.at))) s.powerTimer = null;
   return s;
