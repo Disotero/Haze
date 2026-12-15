@@ -13,6 +13,7 @@ import { installShapes } from "./shapes.js";
 import { retry, safe, bootSettings } from "../shared/util.js";
 import { misaligned } from "../shared/clip.js";
 import { profileWidget, worldWidget, bigClockWidget, playerWidget, weatherWidget, statsWidget } from "./basic.js";
+import { dibilkinWidget } from "./dibilkin.js";
 import { MARGIN, BOTTOM_SAFE, GAP, clampPos, moveTo, insetOf, boxToRect, rectToBox, freeSpot } from "./layout.js";
 import { createClip } from "./clip.js";
 import { createHit } from "./hit.js";
@@ -109,6 +110,7 @@ const FACTORIES = {
   phone: feeds.phoneWidget,
   news: newsWidget,
   sound: soundWidget,
+  dibilkin: dibilkinWidget,
 };
 
 let mounted = {}; // id → widget

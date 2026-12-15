@@ -30,6 +30,7 @@ export const WIDGETS = {
   sports: ["Спорт", "АПЛ, Ла Лига, ЛЧ, РПЛ, НБА, НХЛ"],
   esports: ["Киберспорт", "CS2 с HLTV, Dota 2, Valorant, LoL"],
   phone: ["Телефон", "Фото по USB, заряд по Bluetooth"],
+  dibilkin: ["Дебилкин", "Мёд, уровень и киновечер: сбор, бэклог, желаемое, цитаты (нужна панель)"],
 };
 
 export const CLASSIC = [
