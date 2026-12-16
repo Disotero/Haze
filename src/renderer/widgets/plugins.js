@@ -79,6 +79,14 @@ function pluginCtx(ctx, p) {
     setCfg(patch) {
       return ctx.saveEntry("plugins", id, { ...cfgOf(ctx.s), ...patch });
     },
+    /**
+     * Network, only for hosts this plugin declared in manifest.json ("hosts").
+     * Main fetches and checks everything; returns { body, cached, at } or
+     * throws with a readable reason (no whitelist, off-list host, rate limit).
+     */
+    fetch(url) {
+      return window.cozy.pluginFetch(id, url);
+    },
   };
   return c;
 }

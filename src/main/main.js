@@ -40,6 +40,7 @@ const { createBrowserShell } = require("./browser");
 const feeds = require("./feeds");
 const { createUpdater } = require("./updater");
 const plugins = require("./plugins");
+const { createPluginNet } = require("./pluginnet");
 
 const RENDERER = path.join(__dirname, "..", "renderer");
 const PRELOAD = path.join(__dirname, "..", "preload.js");
@@ -105,6 +106,10 @@ const clockwork = createClockwork({
 // (startTimers below), installing — only from the settings page, or quietly
 // when the app quits. A dev run never checks (see updater.js).
 const updater = createUpdater({ broadcast, logError, isGaming: () => gaming });
+
+// Outbound network for plugins: main fetches, the whitelist comes from the
+// plugin's own manifest (pluginnet.js); nothing here trusts the renderer.
+const pluginNet = createPluginNet({ logError, cacheDir: () => path.join(app.getPath("userData"), "plugin-cache") });
 
 // Errors go to %APPDATA%\Haze\errors.log instead of a blocking error dialog.
 // The log is capped: past LOG_MAX it moves to errors.log.1 (one generation),
@@ -1651,6 +1656,13 @@ function registerWidgetIpc() {
     return list;
   });
   ipcMain.handle("plugins:open", () => shell.openPath(plugins.userRoot()));
+  // Plugin network: hosts are resolved from THIS plugin's fresh manifest,
+  // never from the renderer's word (pluginnet.js checks and limits the rest).
+  ipcMain.handle("plugin:fetch", (_e, id, url) => {
+    if (typeof id !== "string" || typeof url !== "string") throw new Error("plugin:fetch: плохие аргументы");
+    const p = plugins.list().find((x) => x.id === id && !x.error);
+    return pluginNet.fetch(id, p?.hosts, url);
+  });
   ipcMain.on("app:cmd", (e, cmd) => {
     if (BrowserWindow.fromWebContents(e.sender) !== settingsWin) return;
     if (cmd === "relaunch") {
