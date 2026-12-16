@@ -38,8 +38,15 @@ function makeStore() {
   const state = { dibilkin: { panel: "" } };
   const safeStorage = {
     isEncryptionAvailable: () => true,
+    // Реальные имена методов Electron safeStorage (синхронные, до Electron 46).
+    // decryptString бросает исключение на чужом/повреждённом шифротексте —
+    // как настоящий DPAPI: «enc:» здесь имитирует структуру шифроблока.
     encryptString: (s) => Buffer.from(`enc:${s}`),
-    decryptBuffer: (b) => b.toString().replace(/^enc:/, ""),
+    decryptString: (b) => {
+      const s = b.toString();
+      if (!s.startsWith("enc:")) throw new Error("Failed to decrypt");
+      return s.replace(/^enc:/, "");
+    },
   };
   const changes = [];
   const errors = [];
@@ -226,6 +233,79 @@ test("connect не принимает мусорный токен и плохо�
   assert.strictEqual((await api.connect("ftp://panel.example.com", TOKEN)).ok, false);
   assert.strictEqual((await api.connect("http://notlocalhost", TOKEN)).ok, false);
   assert.strictEqual(calls.length, 0); // без запросов
+});
+
+// ── Жизненный цикл: перезапуск приложения и повреждённый токен ──────────
+
+test("перезапуск приложения: init() восстанавливает подключение из файла токена", async () => {
+  const store = makeStore();
+  const { fetchImpl, calls } = panelMock({
+    "GET /api/v1/me": meOk(),
+    "GET /api/v1/honey/balance": { status: 200, body: { ok: true, honey: 1250 } },
+  });
+  const first = db.createDibilkin({
+    settings: store.settingsApi,
+    safeStorage: store.safeStorage,
+    userDataDir: store.dir,
+    fetchImpl,
+    onChange: (st) => store.changes.push(st),
+    logError: () => {},
+  });
+  assert.strictEqual((await first.connect(PANEL, TOKEN)).ok, true);
+  const file = path.join(store.dir, "dibilkin-token.bin");
+  assert.ok(fs.existsSync(file));
+
+  // «Перезапуск»: новый экземпляр клиента с тем же userData, настройками и
+  // safeStorage, но пустой памятью — как у свежего процесса приложения.
+  const second = db.createDibilkin({
+    settings: store.settingsApi,
+    safeStorage: store.safeStorage,
+    userDataDir: store.dir,
+    fetchImpl,
+    onChange: () => {},
+    logError: () => {},
+  });
+  assert.strictEqual(second.status().connected, false); // до init() ничего нет
+
+  const st = second.init();
+  assert.strictEqual(st.connected, true);
+  assert.strictEqual(st.panel, PANEL);
+  assert.strictEqual(st.account, null); // /me ещё не запрашивали
+  assert.ok(fs.existsSync(file)); // токен не удалён и не потерян
+
+  // восстановленное подключение работает: запрос идёт с прежним токеном
+  const r = await second.getBalance(true);
+  assert.strictEqual(r.ok, true);
+  assert.strictEqual(r.balance.balance, 1250);
+  assert.strictEqual(calls.at(-1).init.headers.Authorization, `Bearer ${TOKEN}`);
+  // токен живёт в памяти main-процесса и не утекает в renderer-состояние
+  assert.ok(!JSON.stringify(second.status()).includes(TOKEN));
+});
+
+test("повреждённый файл токена: init() не падает, файл удалён, можно переподключиться", async () => {
+  const store = makeStore();
+  const { fetchImpl, calls } = panelMock({ "GET /api/v1/me": meOk() });
+  store.state.dibilkin.panel = PANEL; // адрес панели пережил перезапуск
+  // мусор вместо шифроблока: настоящий DPAPI на таком бросает исключение
+  fs.writeFileSync(path.join(store.dir, "dibilkin-token.bin"), Buffer.from([0xd4, 0x21, 0x00, 0x9f, 0x7b, 0x1c]));
+
+  const api = db.createDibilkin({
+    settings: store.settingsApi,
+    safeStorage: store.safeStorage,
+    userDataDir: store.dir,
+    fetchImpl,
+    onChange: () => {},
+    logError: () => {},
+  });
+  const st = api.init();
+  assert.strictEqual(st.connected, false);
+  assert.ok(!fs.existsSync(path.join(store.dir, "dibilkin-token.bin"))); // битый файл удалён
+  assert.strictEqual(calls.length, 0); // в сеть при старте не ходим
+  assert.strictEqual(store.state.dibilkin.panel, PANEL); // адрес не тронут
+
+  // и обычное подключение после этого работает
+  assert.strictEqual((await api.connect(PANEL, TOKEN)).ok, true);
+  assert.ok(fs.existsSync(path.join(store.dir, "dibilkin-token.bin")));
 });
 
 // ── Баланс и кэш ───────────────────────────────────────────────────────

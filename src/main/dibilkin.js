@@ -236,7 +236,9 @@ function createDibilkin(opts = {}) {
       const raw = fs.readFileSync(f);
       const ss = safeStorage();
       if (!ss) return "";
-      const text = ss.decryptBuffer(Buffer.from(raw));
+      // Синхронный API Electron safeStorage (до Electron 46): decryptString
+      // бросает исключение на чужом/повреждённом шифротексте — как DPAPI.
+      const text = ss.decryptString(Buffer.from(raw));
       return typeof text === "string" ? text : "";
     } catch {
       try {
