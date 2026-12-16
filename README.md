@@ -1,5 +1,4 @@
-# <img width="34" height="34" alt="icon" src="https://github.com/user-attachments/assets/080877a8-7fd3-4880-9d26-2860da9366e2" />  Haze 
-
+# <img width="48" height="48" alt="Haze" src="assets/icon.png" />  Haze
 **Живые обои, виджеты, верхняя панель и док для Windows 10/11 — в одном уютном приложении.**
 
 <img width="1280" height="719" alt="image" src="https://github.com/user-attachments/assets/3bc6edb5-cdb5-49c9-b076-7e0d5dcc20e6" />
