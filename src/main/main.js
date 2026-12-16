@@ -38,6 +38,8 @@ const { createClockwork } = require("./clockwork");
 const { iconFor, linkTarget } = require("./appicons");
 const { createBrowserShell } = require("./browser");
 const feeds = require("./feeds");
+const { createUpdater } = require("./updater");
+const plugins = require("./plugins");
 
 const RENDERER = path.join(__dirname, "..", "renderer");
 const PRELOAD = path.join(__dirname, "..", "preload.js");
@@ -98,6 +100,11 @@ const clockwork = createClockwork({
   broadcast,
   sleepNow: () => runPower("sleep"),
 });
+
+// Auto-update from GitHub Releases: checks go through the shared poller
+// (startTimers below), installing — only from the settings page, or quietly
+// when the app quits. A dev run never checks (see updater.js).
+const updater = createUpdater({ broadcast, logError, isGaming: () => gaming });
 
 // Errors go to %APPDATA%\Haze\errors.log instead of a blocking error dialog.
 // The log is capped: past LOG_MAX it moves to errors.log.1 (one generation),
@@ -1111,8 +1118,9 @@ let systemAvatar = "";
 // ── IPC ────────────────────────────────────────────────────────────────────
 
 const PATCH_MAX = 256 * 1024;
-// Maps a widget may change one entry of (see settings:entry).
-const ENTRY_MAPS = new Set(["layout", "sizes", "scales", "dateNotes"]);
+// Maps a widget may change one entry of (see settings:entry); "plugins" is
+// how a plugin saves its own config without clobbering its neighbours.
+const ENTRY_MAPS = new Set(["layout", "sizes", "scales", "dateNotes", "plugins"]);
 
 /** A settings patch from a renderer: a plain object of sane size, or an error. */
 function checkPatch(patch) {
@@ -1631,6 +1639,18 @@ function registerWidgetIpc() {
     return null;
   });
   ipcMain.handle("app:info", () => ({ version: app.getVersion(), electron: process.versions.electron }));
+  // Updates: the state object also arrives by itself (the "update" channel).
+  ipcMain.handle("update:get", () => updater.state());
+  ipcMain.handle("update:check", () => updater.check({ manual: true }));
+  ipcMain.on("update:install", () => updater.install());
+  // Widget plugins: scan, rescan (re-broadcast to every window), open folder.
+  ipcMain.handle("plugins:list", () => plugins.list());
+  ipcMain.handle("plugins:rescan", () => {
+    const list = plugins.list();
+    broadcast("plugins", list);
+    return list;
+  });
+  ipcMain.handle("plugins:open", () => shell.openPath(plugins.userRoot()));
   ipcMain.on("app:cmd", (e, cmd) => {
     if (BrowserWindow.fromWebContents(e.sender) !== settingsWin) return;
     if (cmd === "relaunch") {
@@ -1856,6 +1876,8 @@ function startTimers() {
   every("desktop", 5000, watchDesktop, { fixed: true });
   every("glass", 250, watchGlassOverlap);
   every("network", 5000, watchNetwork, { fixed: true });
+  // Update feed: twice a day is plenty (the first check happens in updater.start()).
+  every("update", 12 * 60 * 60 * 1000, () => updater.check());
   // Alarms: every second, whatever the power setting.
   every("clock", 1000, clockwork.tick, { fixed: true });
 }
@@ -1925,6 +1947,7 @@ function migrateUserData() {
 function start() {
   migrateUserData();
   const fresh = settings.isFirstRun();
+  settings.attachPlugins(plugins.list()); // DEFAULTS learn about plugins before load()
   settings.load();
   initWindowsStateStore();
   if (process.argv.includes("--restore")) {
@@ -1936,6 +1959,10 @@ function start() {
   writeLock();
   app.setAppUserModelId("Haze");
   registerIpc();
+  updater.start();
+  // A plugin dropped into the folder (or edited in place) reaches the
+  // windows by itself: settings redraw the lists, widgets remount it.
+  plugins.watch(() => broadcast("plugins", plugins.list()));
   findAvatar();
   const s = settings.get();
   // Top bar before the widgets: it shrinks the work area they're laid out in.

@@ -2,17 +2,15 @@ import { bindTheme } from "../shared/theme.js";
 import { WallSource } from "../shared/wallsource.js";
 import { CLASSIC } from "../shared/presets.js";
 import { primeAudio } from "./sound.js";
-import * as extra from "./extra.js";
-import * as tools from "./tools.js";
-import * as feeds from "./feedwidgets.js";
-import { newsWidget } from "./news.js";
 import { launcherWidget } from "./launcher.js";
-import { soundWidget, soundStrip, invalidateWall, invalidateColors } from "./viz.js";
+import { soundStrip, invalidateWall, invalidateColors } from "./viz.js";
 import { setAudioPaused } from "./audio.js";
 import { installShapes } from "./shapes.js";
 import { retry, safe, bootSettings } from "../shared/util.js";
+import { createRegistry } from "./registry.js";
+import { registerBuiltins } from "./builtins.js";
+import { loadPlugins } from "./plugins.js";
 import { misaligned } from "../shared/clip.js";
-import { profileWidget, worldWidget, bigClockWidget, playerWidget, weatherWidget, statsWidget } from "./basic.js";
 import { MARGIN, BOTTOM_SAFE, GAP, clampPos, moveTo, insetOf, boxToRect, rectToBox, freeSpot } from "./layout.js";
 import { createClip } from "./clip.js";
 import { createHit } from "./hit.js";
@@ -86,37 +84,17 @@ const ctx = {
   openPanel: (anchor, opts) => panelApi.openPanel(anchor, opts),
 };
 
-const FACTORIES = {
-  profile: profileWidget,
-  worldClock: worldWidget,
-  bigClock: bigClockWidget,
-  player: playerWidget,
-  weather: weatherWidget,
-  stats: statsWidget,
-  calendar: extra.calendarWidget,
-  analog: extra.analogWidget,
-  notes: extra.notesWidget,
-  todo: extra.todoWidget,
-  pomodoro: extra.pomodoroWidget,
-  net: tools.netWidget,
-  quote: tools.quoteWidget,
-  photo: tools.photoWidget,
-  search: tools.searchWidget,
-  converter: tools.converterWidget,
-  esports: feeds.esportsWidget,
-  stocks: feeds.stocksWidget,
-  sports: feeds.sportsWidget,
-  phone: feeds.phoneWidget,
-  news: newsWidget,
-  sound: soundWidget,
-};
+// One registry for every widget: built-ins register in builtins.js, plugins
+// join right before the first mount (see loadPlugins below).
+const registry = createRegistry();
+registerBuiltins(registry);
 
 let mounted = {}; // id → widget
 
 /** Enabled widgets in arrangement order, then the rest, then launchers. */
 function widgetIds() {
   const order = arrangement().flatMap((g) => g.cols.flat());
-  const ids = [...new Set([...order, ...Object.keys(FACTORIES)])].filter((id) => FACTORIES[id] && settings.widgets[id]);
+  const ids = [...new Set([...order, ...registry.ids()])].filter((id) => registry.get(id)?.factory && settings.widgets[id]);
   return [...ids, ...Object.keys(settings.launchers)];
 }
 
@@ -130,11 +108,12 @@ const arrangement = () => settings.arrangement || CLASSIC;
 function mountOne(id, i) {
   let w;
   try {
-    w = id.startsWith("apps-") ? launcherWidget(ctx, id) : FACTORIES[id](ctx, id);
+    w = id.startsWith("apps-") ? launcherWidget(ctx, id) : registry.get(id)?.factory?.(ctx, id);
   } catch (e) {
     console.error(`[widget ${id}] failed to build:`, e);
     return;
   }
+  if (!w) return; // a broken plugin: known id, no factory
   w.el.dataset.id = id;
   w.el.append(
     Object.assign(document.createElement("span"), { className: "grip", title: "Размер (пропорционально)" }),
@@ -402,11 +381,29 @@ document.body.classList.toggle("unlocked", !settings.layoutLocked);
 syncGlassLook();
 backdrop.set(backdropSource(), 15);
 backdrop.setPaused(await safe(window.cozy.isPaused(), false));
+// Plugins must sit in the registry before the first layout; a failed list
+// leaves the built-ins alone (the desktop looks exactly as without plugins).
+await loadPlugins(registry, await safe(window.cozy.plugins(), []));
 mountAll();
 // Everything is mounted and listening: main may show the window now.
 window.cozy.widgetsReady();
 
 window.cozy.onSettings(applySettings);
+// Hot reload: changed plugins re-import and remount (syncWidgets mounts the
+// unmounted ones back and drops the gone ones), untouched ones stay as they
+// are. Events are chained so a slow re-import can't interleave two lists.
+let pluginsReload = Promise.resolve();
+window.cozy.onPlugins((list) => {
+  pluginsReload = pluginsReload.then(async () => {
+    try {
+      const touched = await loadPlugins(registry, list || [], { reload: true });
+      for (const id of touched) unmountOne(id);
+      syncWidgets();
+    } catch (e) {
+      console.error("[plugins] reload failed:", e);
+    }
+  });
+});
 window.cozy.onPaused((p) => backdrop.setPaused(p));
 window.cozy.onWeCurrent((c) => {
   weCurrent = c;

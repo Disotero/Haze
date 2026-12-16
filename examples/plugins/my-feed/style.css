@@ -1,0 +1,4 @@
+/* Scoped by the plugin's own class; everything else inherits the theme. */
+.w-my-feed .mf-title { font-size: 13px; font-weight: 700; opacity: 0.8; }
+.w-my-feed .mf-list { margin: 8px 0 0; padding: 0; list-style: none; }
+.w-my-feed .mf-list li { margin-top: 6px; font-size: 13px; line-height: 1.35; }

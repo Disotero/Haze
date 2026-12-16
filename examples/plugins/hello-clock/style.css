@@ -1,0 +1,4 @@
+/* Scoped by the plugin's own class: never style bare .widget or .glass —
+   the theme, glass look, grips and animations come from Haze itself. */
+.w-hello-clock .hc-time { font-size: 46px; font-weight: 700; letter-spacing: 2px; }
+.w-hello-clock .hc-label { font-size: 13px; margin-top: 6px; }

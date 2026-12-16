@@ -1,0 +1,16 @@
+{
+  "id": "hello-clock",
+  "name": "Часы (пример)",
+  "description": "Плагин-пример: стеклянная карточка со временем и подписью",
+  "version": "1.0.0",
+  "author": "Haze",
+  "haze": ">=0.1",
+  "icon": "🕓",
+  "entry": "main.js",
+  "style": "style.css",
+  "defaults": { "label": "Привет, плагины", "seconds": true },
+  "settings": [
+    { "type": "text", "key": "label", "label": "Подпись", "hint": "Любой текст" },
+    { "type": "toggle", "key": "seconds", "label": "Показывать секунды" }
+  ]
+}

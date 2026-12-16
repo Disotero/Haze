@@ -1,9 +1,10 @@
-# Сборка портативного Haze.exe на серверах GitHub.
-#  • Вручную: Actions → «Сборка Haze.exe» → Run workflow. Версия берётся из package.json.
-#    Готовый exe — в артефактах запуска.
-#  • По тегу: git tag v0.1.3 && git push origin v0.1.3 — соберёт текущие исходники
-#    и выложит Haze.exe в GitHub Releases.
-name: Сборка Haze.exe
+# Сборка установщика Haze на серверах GitHub (автообновления читают релизы:
+# electron-updater нужен в релизе latest.yml, Haze-Setup-<версия>.exe и .blockmap).
+#  • Вручную: Actions → «Сборка Haze» → Run workflow. Версия берётся из package.json.
+#    Готовый установщик — в артефактах запуска.
+#  • По тегу: git tag v0.1.5 && git push origin v0.1.5 — соберёт текущие исходники
+#    (подставив версию тега в package.json) и выложит файлы обновления в Releases.
+name: Сборка Haze
 
 on:
   workflow_dispatch:
@@ -36,8 +37,16 @@ jobs:
           else
             v="$(node -p "require('./package.json').version")"
           fi
-          [[ "$v" =~ ^[0-9]+\.[0-9]+\.[0-9]+[a-z]?$ ]] || { echo "::error::Версия должна быть вида 0.1.3 или 0.1.3c"; exit 1; }
+          [[ "$v" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::Версия должна быть строгим semver вида 0.1.4: её парсит electron-updater"; exit 1; }
           echo "version=$v" >> "$GITHUB_OUTPUT"
+
+      - name: Версия тега — в package.json
+        # electron-updater сверяет версию из latest.yml, а её пишет
+        # electron-builder из package.json: тег и сборка не должны расходиться.
+        if: github.event_name == 'push'
+        run: |
+          v="${GITHUB_REF_NAME#v}"
+          node -e "const fs=require('fs');const p=JSON.parse(fs.readFileSync('package.json','utf8'));p.version='$v';fs.writeFileSync('package.json',JSON.stringify(p,null,2)+'\n')"
 
       - uses: actions/setup-node@v5
         with:
@@ -64,12 +73,15 @@ jobs:
       - name: Сборка
         env:
           CSC_IDENTITY_AUTO_DISCOVERY: "false" # без подписи сертификатом
-        run: npm run dist
+        run: npm run dist -- --publish never # публикация — отдельным шагом релиза ниже
 
       - uses: actions/upload-artifact@v6
         with:
           name: Haze-${{ steps.v.outputs.version }}
-          path: dist/Haze.exe
+          path: |
+            dist/Haze-Setup-*.exe
+            dist/latest.yml
+            dist/*.blockmap
 
   release:
     if: github.event_name == 'push'
@@ -86,4 +98,7 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           name: Haze ${{ needs.build.outputs.version }}
-          files: Haze.exe
+          files: |
+            Haze-Setup-*.exe
+            latest.yml
+            *.blockmap

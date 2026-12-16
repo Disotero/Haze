@@ -93,6 +93,10 @@ const DEFAULTS = {
   soundCardStyle: "bars",
   // Launcher widgets, keyed by widget id ("apps-…"): { title, cols, apps: [{ path | url, name }] }
   launchers: {},
+  // Widget plugins' config, keyed by plugin id; manifest "defaults" seeds it
+  // at boot (attachPlugins). Unknown keys survive merge/normalize, so a
+  // plugin's settings outlive updates of Haze and of the plugin itself.
+  plugins: {},
   // Per-widget size factor, keyed by widget id.
   scales: {},
   // Free width/height per widget id from the edge grips: { w?, h? } (unscaled px).
@@ -175,6 +179,8 @@ function normalize(s) {
     if (Array.isArray(d) && !Array.isArray(s[k])) s[k] = structuredClone(d);
     else if (isPlain(d) && !isPlain(s[k])) s[k] = structuredClone(d);
   }
+  // Plugin config: any plain object per plugin id (same shape as launchers).
+  s.plugins = mapOf(s.plugins, isPlain);
   s.dock.pinned = objects(list(s.dock.pinned).map((p) => (typeof p === "string" ? { path: p } : p)))
     .filter((p) => typeof p.path === "string" && p.path)
     .map((p) => ({ ...p, name: str(p.name) }));
@@ -215,6 +221,20 @@ function normalize(s) {
 }
 
 const fresh = () => normalize(merge(DEFAULTS, {}));
+
+/**
+ * Teach DEFAULTS about the installed plugins — called once at boot, before
+ * any settings load, so the first merge already knows the keys. Plugins
+ * start off; their config defaults come from the manifest. Plugins that
+ * failed to parse don't get keys (the renderer keeps them out of the UI).
+ */
+function attachPlugins(installed) {
+  for (const p of installed || []) {
+    if (p.error) continue;
+    DEFAULTS.widgets[p.id] = false;
+    DEFAULTS.plugins[p.id] = structuredClone(isPlain(p.defaults) ? p.defaults : {});
+  }
+}
 
 // ── Disk ───────────────────────────────────────────────────────────────────
 
@@ -361,4 +381,4 @@ function update(patch) {
 /** Why the last save failed (null after a good one). */
 const lastError = () => saveError;
 
-module.exports = { DEFAULTS, get, load, save, update, isFirstRun, lastError, setLogger, merge, normalize };
+module.exports = { DEFAULTS, get, load, save, update, isFirstRun, lastError, setLogger, merge, normalize, attachPlugins };

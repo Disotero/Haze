@@ -178,19 +178,85 @@ const WIDGET_SETTINGS = {
 
 let openWidget = null; // widget whose settings are folded out
 
-function getPath(key) {
-  const [a, b] = key.split(".");
-  return String(b ? s[a]?.[b] : s[a]);
+// ── Widget plugins ─────────────────────────────────────────────────────────
+// Catalog = built-ins + what the scanner found in the plugins folders. A
+// plugin's gear renders its rows straight from the manifest declaration
+// (text/toggle/seg); values live in settings.plugins.<id>.<key>.
+
+let pluginList = await safe(window.cozy.plugins(), []);
+const BUILTIN_SETTINGS = new Set(Object.keys(WIDGET_SETTINGS));
+const pluginById = () => new Map(pluginList.filter((p) => !p.error).map((p) => [p.id, p]));
+
+/** WIDGET_SETTINGS entries owned by plugins follow the live plugin list. */
+function syncPluginSettings() {
+  for (const id of Object.keys(WIDGET_SETTINGS)) if (!BUILTIN_SETTINGS.has(id)) delete WIDGET_SETTINGS[id];
+  for (const p of pluginList) if (!p.error) WIDGET_SETTINGS[p.id] = () => pluginRows(p);
 }
+
+function pluginRows(p) {
+  return (p.settings || [])
+    .map((row) => {
+      const key = `plugins.${p.id}.${row.key}`;
+      if (row.type === "seg") return `<div class="row"><span>${esc(row.label)}</span>${seg(key, Object.fromEntries(row.options || []))}</div>`;
+      if (row.type === "text")
+        return `<label class="row"><span>${esc(row.label)}<small>${esc(row.hint || "")}</small></span><input type="text" data-text="${esc(key)}" value="${esc(getPath(key))}" spellcheck="false" autocomplete="off" /></label>`;
+      if (row.type === "toggle")
+        return `<label class="row"><span>${esc(row.label)}</span><input type="checkbox" class="switch" data-toggle="${esc(key)}" ${getRaw(key) ? "checked" : ""} /></label>`;
+      return "";
+    })
+    .join("");
+}
+
+function renderPluginsPage() {
+  const rows = pluginList.map((p) => {
+    const status = p.error ? `сломан: ${p.error}` : s.widgets[p.id] ? "включён" : "выключен";
+    const meta = [p.version ? `версия ${p.version}` : "", p.author || ""].filter(Boolean).join(" · ");
+    return `<div class="wcard ${!p.error && s.widgets[p.id] ? "on" : ""}">
+      <span class="wicon">${esc(p.icon || "▫")}</span>
+      <span><b>${esc(p.name || p.id)}</b><small>${esc(meta ? `${status} · ${meta}` : status)}</small></span>
+    </div>`;
+  });
+  $("#pluginList").innerHTML = rows.length ? rows.join("") : `<p class="hint">Плагинов пока нет — киньте папку с manifest.json в папку плагинов ниже.</p>`;
+}
+
+$("#openPlugins").onclick = () => window.cozy.openPluginsFolder();
+$("#rescanPlugins").onclick = () => {
+  $("#rescanPlugins").disabled = true;
+  window.cozy.rescanPlugins().finally(() => ($("#rescanPlugins").disabled = false));
+};
+window.cozy.onPlugins((list) => {
+  pluginList = list || [];
+  syncPluginSettings();
+  renderPluginsPage();
+  renderWidgetList();
+});
+
+/** Raw value at a dotted path ("plugins.my-plugin.days"). */
+function getRaw(key) {
+  return key.split(".").reduce((o, k) => (o == null ? undefined : o[k]), s);
+}
+/** String form, for inputs and seg highlighting (choice compares strings). */
+function getPath(key) {
+  return String(getRaw(key) ?? "");
+}
+/**
+ * Save at any depth, rebuilding every level from the live settings so
+ * nothing else in those objects is lost (siblings survive). A numeric old
+ * value stays numeric (seg values arrive from data-v as strings).
+ */
 function setPath(key, v) {
-  const [a, b] = key.split(".");
-  if (!b) return save({ [a]: v });
-  const old = s[a]?.[b];
-  return save({ [a]: { ...(s[a] ?? {}), [b]: typeof old === "number" ? Number(v) : v } });
+  const parts = key.split(".");
+  const walk = (obj, i) =>
+    i === parts.length - 1
+      ? { [parts[i]]: typeof obj?.[parts[i]] === "number" ? Number(v) : v }
+      : { [parts[i]]: { ...(obj?.[parts[i]] ?? {}), ...walk(obj?.[parts[i]], i + 1) } };
+  return save(walk(s, 0));
 }
 
 function renderWidgetList() {
-  $("#widgetToggles").innerHTML = Object.entries(WIDGETS)
+  const catalog = { ...WIDGETS };
+  for (const p of pluginList) if (!p.error) catalog[p.id] = [p.name, p.description || ""];
+  $("#widgetToggles").innerHTML = Object.entries(catalog)
     .map(([id, [name, desc]]) => {
       const cfg = WIDGET_SETTINGS[id];
       const open = openWidget === id && typeof cfg === "function";
@@ -198,7 +264,7 @@ function renderWidgetList() {
         ? `<button class="wgear ${open ? "on" : ""}" data-gear="${id}" title="${cfg.page ? "Открыть настройки" : "Настройки виджета"}" aria-label="Настройки: ${esc(name)}"><svg viewBox="0 0 24 24">${NAV_ICONS.gear}</svg></button>`
         : "";
       return `<div class="wcard ${s.widgets[id] ? "on" : ""} ${open ? "open" : ""}" data-w="${id}">
-        <span class="wicon">${WIDGET_ICONS[id] || "▫"}</span>
+        <span class="wicon">${WIDGET_ICONS[id] || pluginById().get(id)?.icon || "▫"}</span>
         <span><b>${esc(name)}</b><small>${esc(desc)}</small></span>
         ${gear}
         <input type="checkbox" class="switch" ${s.widgets[id] ? "checked" : ""} aria-label="${esc(name)}" />
@@ -246,6 +312,7 @@ function render() {
 
   // Widgets
   renderWidgetList();
+  renderPluginsPage();
   $("#locked").checked = s.layoutLocked;
   $("#snap").checked = s.snap;
   renderLaunchers();
@@ -313,7 +380,9 @@ $("#widgetToggles").addEventListener("click", async (e) => {
 });
 $("#widgetToggles").addEventListener("change", (e) => {
   const f = e.target.closest("[data-text]");
-  if (f) save({ [f.dataset.text]: f.value.trim() });
+  if (f) setPath(f.dataset.text, f.value.trim());
+  const t = e.target.closest("[data-toggle]");
+  if (t) setPath(t.dataset.toggle, t.checked);
 });
 
 // ── Wallpaper ──────────────────────────────────────────────────────────────
@@ -768,11 +837,43 @@ window.cozy
   .then((i) => ($("#version").textContent = `Версия ${i.version} · Electron ${i.electron}`))
   .catch(() => {});
 
+// ── Updates ────────────────────────────────────────────────────────────────
+// Main checks GitHub Releases on its own (timer, and not during a game);
+// the download runs by itself, the install — by this button only, or quietly
+// when Haze quits. In a dev run main reports supported: false.
+
+let update = null;
+function renderUpdate() {
+  if (!update) return;
+  $("#updateHint").textContent = !update.supported
+    ? "Обновления — в установленной версии"
+    : {
+        idle: "Haze проверяет их сам, дважды в сутки",
+        checking: "Проверяем…",
+        downloading: update.version ? `Скачиваем ${update.version} — ${update.percent}%` : "Скачиваем…",
+        downloaded: update.version ? `${update.version} скачана — можно перезапуститься` : "Скачано — можно перезапуститься",
+        none: "У тебя последняя версия",
+        error: "Не получилось проверить — попробуй ещё раз",
+      }[update.status] || "";
+  $("#updateInstall").hidden = update.status !== "downloaded";
+  $("#updateCheck").disabled = !update.supported || update.status === "checking" || update.status === "downloading";
+}
+window.cozy.getUpdate().then((u) => {
+  update = u;
+  renderUpdate();
+});
+window.cozy.onUpdate((u) => {
+  update = u;
+  renderUpdate();
+});
+$("#updateCheck").onclick = () => window.cozy.checkUpdate();
+$("#updateInstall").onclick = () => window.cozy.installUpdate();
+
 // ── Start ──────────────────────────────────────────────────────────────────
 
 // Settings this window doesn't show (notes typed in a widget, positions of
 // dragged widgets…) change often; those broadcasts don't redraw the page.
-const NOT_SHOWN = new Set(["notes", "todos", "dateNotes", "layout", "scales", "sizes", "powerTimer", "alarms"]);
+const NOT_SHOWN = new Set(["notes", "todos", "dateNotes", "layout", "scales", "sizes", "powerTimer", "alarms", "plugins"]);
 const shownSig = (x) => JSON.stringify(Object.entries(x).filter(([k]) => !NOT_SHOWN.has(k)));
 let lastShown = "";
 

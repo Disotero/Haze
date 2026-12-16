@@ -30,6 +30,7 @@
         <div class="group">Рабочий стол</div>
         <button type="button" data-page="widgets"><i aria-hidden="true" data-icon="widgets"></i>Виджеты</button>
         <button type="button" data-page="launchers"><i aria-hidden="true" data-icon="apps"></i>Панели приложений</button>
+        <button type="button" data-page="plugins"><i aria-hidden="true" data-icon="plugins"></i>Плагины</button>
         <button type="button" data-page="topbar"><i aria-hidden="true" data-icon="bar"></i>Инфо-панель</button>
         <button type="button" data-page="dock"><i aria-hidden="true" data-icon="dock"></i>Док и трей</button>
         <div class="group">Данные</div>
@@ -161,6 +162,17 @@
         </div>
       </section>
 
+      <!-- ── Плагины ── -->
+      <section data-page="plugins">
+        <header><h1>Плагины</h1><p>Виджеты-добавки: папка с manifest.json, которую Haze находит сам. Как сделать свой — docs/PLUGINS.md в репозитории.</p></header>
+        <div class="card widget-list" id="pluginList"></div>
+        <div class="card">
+          <div class="row"><span>Папка плагинов<small>%APPDATA%\Haze\plugins — киньте туда папку плагина и нажмите «Обновить»</small></span>
+            <div class="actions"><button class="btn ghost" id="openPlugins">Открыть</button><button class="btn ghost" id="rescanPlugins">Обновить</button></div>
+          </div>
+        </div>
+      </section>
+
       <!-- ── Информационная панель ── -->
       <section data-page="topbar">
         <header><h1>Информационная панель</h1><p>Звук, сеть, погода, рабочие столы, время, раскладка и «сейчас играет» — сверху, снизу или сбоку экрана.</p></header>
@@ -264,6 +276,9 @@
           <div class="row"><span>Меню виджета</span><kbd>Правый клик</kbd></div>
         </div>
         <div class="card">
+          <div class="row"><span>Обновления<small id="updateHint">Haze проверяет их сам, дважды в сутки</small></span>
+            <div class="actions"><button class="btn ghost" id="updateCheck">Проверить</button><button class="btn" id="updateInstall" hidden>Перезапустить и обновить</button></div>
+          </div>
           <div class="row"><span>Знакомство с Haze<small>Окно «что где настраивается», как при первом запуске</small></span><button class="btn ghost" id="showWelcome">Показать</button></div>
           <div class="row"><span>Перезапустить Haze<small>Если что-то выглядит не так</small></span><button class="btn ghost" id="relaunch">Перезапустить</button></div>
           <div class="row"><span>Выйти из Haze<small>Панель задач, иконки и место на экране вернутся как были</small></span><button class="btn danger" id="quitApp">Выйти</button></div>

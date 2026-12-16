@@ -1,0 +1,17 @@
+{
+  "id": "my-feed",
+  "name": "Своя лента (пример)",
+  "description": "Новости по запросу через встроенный мост Haze — без своей сети",
+  "version": "1.0.0",
+  "author": "Haze",
+  "haze": ">=0.1",
+  "icon": "📰",
+  "entry": "main.js",
+  "style": "style.css",
+  "defaults": { "query": "space", "title": "Своя лента", "count": 5 },
+  "settings": [
+    { "type": "text", "key": "query", "label": "Поисковый запрос" },
+    { "type": "text", "key": "title", "label": "Заголовок" },
+    { "type": "text", "key": "count", "label": "Сколько новостей", "hint": "1–10" }
+  ]
+}

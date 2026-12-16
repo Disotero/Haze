@@ -46,6 +46,16 @@ contextBridge.exposeInMainWorld("cozy", {
   openExternal: (url) => ipcRenderer.send("open:external", url),
   wallpaperThumb: () => ipcRenderer.invoke("wallpaper:thumb"),
   appInfo: () => ipcRenderer.invoke("app:info"),
+  // Widget plugins (the list also arrives via on("plugins") after a rescan)
+  plugins: () => ipcRenderer.invoke("plugins:list"),
+  rescanPlugins: () => ipcRenderer.invoke("plugins:rescan"),
+  openPluginsFolder: () => ipcRenderer.invoke("plugins:open"),
+  onPlugins: on("plugins"),
+  // Updates from GitHub Releases (the state also arrives via on("update"))
+  getUpdate: () => ipcRenderer.invoke("update:get"),
+  checkUpdate: () => ipcRenderer.invoke("update:check"),
+  installUpdate: () => ipcRenderer.send("update:install"),
+  onUpdate: on("update"),
   appCmd: (cmd) => ipcRenderer.send("app:cmd", cmd),
   onSettingsGoto: on("settings:goto"),
   welcomeInfo: () => ipcRenderer.invoke("welcome:info"),
