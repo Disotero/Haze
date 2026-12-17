@@ -77,26 +77,46 @@ function validateRequest(input) {
 /**
  * Perform the request. `deps.fetchImpl` is injectable for `node --test`;
  * in Electron this is net.fetch over an isolated in-memory session (no
- * cookies from Haze's own browser are ever sent).
+ * cookies from Haze's own browser are ever sent). Redirects are followed
+ * by the network stack ("manual" mode is broken in Electron's net — it
+ * answers "Redirect was cancelled").
+ *
+ * The timeout is a hard Promise.race deadline in addition to the abort
+ * signal: field testing showed net.fetch can outlive its own signal, and
+ * the caller must always get control back.
  */
 function createPluginNet({ fetchImpl } = {}) {
   async function perform(req) {
     const init = { method: req.method, headers: req.headers, redirect: "follow" };
     if (req.body !== undefined && req.method !== "GET" && req.method !== "HEAD") init.body = req.body;
-    if (req.timeout) init.signal = AbortSignal.timeout(req.timeout);
+    let abortTimer = null;
+    if (req.timeout) {
+      const controller = new AbortController();
+      init.signal = controller.signal;
+      abortTimer = setTimeout(() => controller.abort(), req.timeout);
+    }
     const doFetch = fetchImpl || ((href, i) => require("electron").net.fetch(href, { useSessionCookies: false, ...i }));
-    const res = await doFetch(req.url, init);
-    const headers = {};
-    if (res.headers && typeof res.headers.forEach === "function") res.headers.forEach((v, k) => (headers[k] = v));
-    const buffer = new Uint8Array(await res.arrayBuffer());
-    return {
-      ok: Boolean(res.ok),
-      status: res.status || 0,
-      statusText: res.statusText || "",
-      url: res.url || req.url,
-      headers,
-      buffer,
-    };
+    try {
+      const res = await Promise.race([
+        doFetch(req.url, init),
+        ...(req.timeout
+          ? [new Promise((_, reject) => setTimeout(() => reject(new Error(`plugin:request: таймаут ${req.timeout} мс`)), req.timeout))]
+          : []),
+      ]);
+      const headers = {};
+      if (res.headers && typeof res.headers.forEach === "function") res.headers.forEach((v, k) => (headers[k] = v));
+      const buffer = new Uint8Array(await res.arrayBuffer());
+      return {
+        ok: Boolean(res.ok),
+        status: res.status || 0,
+        statusText: res.statusText || "",
+        url: res.url || req.url,
+        headers,
+        buffer,
+      };
+    } finally {
+      if (abortTimer) clearTimeout(abortTimer);
+    }
   }
   return { perform };
 }

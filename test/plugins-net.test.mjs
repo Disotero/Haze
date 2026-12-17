@@ -14,7 +14,10 @@ const res = (body, extra = {}) => ({
   ok: (extra.status || 200) >= 200 && (extra.status || 200) < 300,
   status: extra.status || 200,
   statusText: extra.statusText || "OK",
-  headers: { forEach: (cb) => Object.entries(extra.headers || {}).forEach(([k, v]) => cb(v, k)) },
+  headers: {
+    forEach: (cb) => Object.entries(extra.headers || {}).forEach(([k, v]) => cb(v, k)),
+    get: (k) => (extra.headers || {})[String(k).toLowerCase()] ?? null,
+  },
   url: extra.url || "https://api.example.com/x",
   arrayBuffer: async () => (typeof body === "string" ? enc(body) : body),
 });
@@ -123,19 +126,22 @@ test("401, 404 and 500 return full responses with ok=false and readable bodies",
   }
 });
 
-test("redirects are followed and the final url is reported", async () => {
-  const b = bridge(async (url) => res("landed", { url }));
+test("redirects are followed by the network stack, final url reported", async () => {
+  const b = bridge(async (url, init) => {
+    assert.strictEqual(init.redirect, "follow");
+    return res("landed", { url: "https://api.example.com/text" });
+  });
   const out = await b.perform(validateRequest({ url: "https://api.example.com/redirect" }));
-  assert.strictEqual(net.last.init.redirect, "follow");
-  assert.strictEqual(out.url, "https://api.example.com/redirect");
+  assert.strictEqual(out.status, 200);
+  assert.strictEqual(new TextDecoder().decode(out.buffer), "landed");
+  assert.strictEqual(out.url, "https://api.example.com/text");
 });
 
-test("timeout becomes an abort signal; transport errors reject", async () => {
-  const b = bridge(async (url, init) => {
-    assert.ok(init.signal instanceof AbortSignal);
-    throw new Error("getaddrinfo ENOTFOUND");
-  });
-  await assert.rejects(b.perform(validateRequest({ url: "https://api.example.com/x", timeout: 500 })), /ENOTFOUND/);
+test("timeout rejects even when net ignores abort signals", async () => {
+  const b = bridge(() => new Promise(() => {})); // hangs forever, like a blackholed host
+  const started = Date.now();
+  await assert.rejects(b.perform(validateRequest({ url: "https://10.255.255.1/hang", timeout: 300 })), /таймаут/);
+  assert.ok(Date.now() - started < 5000, "the deadline is enforced, not silently ignored");
 });
 
 test("no forced caching: two identical calls hit net twice", async () => {

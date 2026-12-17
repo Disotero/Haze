@@ -40,7 +40,7 @@ const { createBrowserShell } = require("./browser");
 const feeds = require("./feeds");
 const { createUpdater } = require("./updater");
 const plugins = require("./plugins");
-const { createPluginNet } = require("./pluginnet");
+const { createPluginNet, validateRequest: validateNetRequest } = require("./pluginnet");
 
 const RENDERER = path.join(__dirname, "..", "renderer");
 const PRELOAD = path.join(__dirname, "..", "preload.js");
@@ -1661,7 +1661,7 @@ function registerWidgetIpc() {
   // Plugin network: universal HTTP bridge, widgets window only.
   ipcMain.handle("plugin:request", (e, input) => {
     if (BrowserWindow.fromWebContents(e.sender) !== widgetsWin) throw new Error("plugin:request: сеть доступна только окну виджетов");
-    return pluginNet.perform(pluginNet.validateRequest(input));
+    return pluginNet.perform(validateNetRequest(input));
   });
   // Compat: the old ctx.plugin.fetch(url) — plain GET returning { body, cached, at }.
   ipcMain.handle("plugin:fetch", (e, id, url) => {
