@@ -269,7 +269,7 @@ function renderWidgetList() {
         ? `<button class="wgear ${open ? "on" : ""}" data-gear="${id}" title="${cfg.page ? "Открыть настройки" : "Настройки виджета"}" aria-label="Настройки: ${esc(name)}"><svg viewBox="0 0 24 24">${NAV_ICONS.gear}</svg></button>`
         : "";
       return `<div class="wcard ${s.widgets[id] ? "on" : ""} ${open ? "open" : ""}" data-w="${id}">
-        <span class="wicon">${WIDGET_ICONS[id] || pluginById().get(id)?.icon || "▫"}</span>
+        <span class="wicon">${WIDGET_ICONS[id] || esc(pluginById().get(id)?.icon || "▫")}</span>
         <span><b>${esc(name)}</b><small>${esc(desc)}</small></span>
         ${gear}
         <input type="checkbox" class="switch" ${s.widgets[id] ? "checked" : ""} aria-label="${esc(name)}" />
@@ -510,7 +510,7 @@ function renderWeGrid() {
         .map(
           (it) => `<button class="we-item" data-dir="${esc(it.dir)}" title="${esc(it.title)}">
             ${it.previewUrl ? `<img loading="lazy" src="${esc(it.previewUrl)}" alt="" />` : ""}
-            <span class="we-badge ${it.type === "video" || it.type === "web" ? "own" : ""}">${WE_TYPES[it.type] || it.type}</span>
+            <span class="we-badge ${it.type === "video" || it.type === "web" ? "own" : ""}">${WE_TYPES[it.type] || esc(it.type)}</span>
             <span class="we-title">${esc(it.title)}</span>
           </button>`
         )

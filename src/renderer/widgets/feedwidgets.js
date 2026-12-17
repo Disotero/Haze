@@ -126,10 +126,10 @@ export function esportsWidget(ctx) {
               const live = m.live ?? (m.ts <= now && !m.finished);
               const played = live || m.finished || m.ts <= now;
               const mid = m.scores.length === 2 && played ? `${m.scores[0]} : ${m.scores[1]}` : "vs";
-              const rounds = live && m.rounds ? ` <small class="rounds">${m.rounds[0]}–${m.rounds[1]}</small>` : "";
+              const rounds = live && m.rounds ? ` <small class="rounds">${esc(m.rounds[0])}–${esc(m.rounds[1])}</small>` : "";
               return `<button class="match ${live ? "live" : ""}" data-link="${esc(m.link)}">
                 <span class="when">${live ? "LIVE" : !m.ts ? "—" : tab === "next" ? relTime(m.ts) : timeLabel(m.ts)}</span>
-                ${team(m.a)}<b class="score num">${mid}${rounds}</b>${team(m.b)}
+                ${team(m.a)}<b class="score num">${esc(mid)}${rounds}</b>${team(m.b)}
                 <small class="event ellipsis">${esc(m.event)}</small>
               </button>`;
             })
@@ -278,7 +278,7 @@ export function sportsWidget(ctx) {
                 const played = e.state !== "pre";
                 return `<div class="match ${e.state === "in" ? "live" : ""}">
                   <span class="when">${e.state === "in" ? "LIVE" : e.state === "post" ? "итог" : timeLabel(e.date)}</span>
-                  ${team(e.home)}<b class="score num">${played ? `${e.home.score} : ${e.away.score}` : "vs"}</b>${team(e.away)}
+                  ${team(e.home)}<b class="score num">${played ? esc(`${e.home.score} : ${e.away.score}`) : "vs"}</b>${team(e.away)}
                   <small class="event">${esc(e.state === "in" ? e.detail : "")}</small>
                 </div>`;
               })

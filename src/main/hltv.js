@@ -66,7 +66,7 @@ async function read(path, extract, job) {
 
 /** "9 (0) 13 (1)" → rounds and maps; "2 - 1" → maps. */
 function parseScore(s) {
-  const live = s.match(/(\S+)\s*\((\d+)\)\s+(\S+)\s*\((\d+)\)/);
+  const live = s.match(/(\d+)\s*\((\d+)\)\s+(\d+)\s*\((\d+)\)/);
   if (live) return { maps: [live[2], live[4]], rounds: [live[1], live[3]] };
   const done = s.match(/(\d+)\s*-\s*(\d+)/);
   return done ? { maps: [done[1], done[2]] } : null;
