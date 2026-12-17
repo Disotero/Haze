@@ -71,6 +71,7 @@ function readOne(root, name) {
 function list() {
   const out = [];
   const seen = new Set();
+  const user = userRoot();
   for (const root of roots()) {
     let dirs;
     try {
@@ -83,7 +84,11 @@ function list() {
     }
     for (const d of dirs) {
       const p = readOne(root, d.name);
-      if (seen.has(p.id)) p.error = "id уже занят другим плагином";
+      if (seen.has(p.id)) {
+        // A user copy silently overrides the bundled extra of the same id.
+        if (root !== user) continue;
+        p.error = "id уже занят другим плагином";
+      }
       seen.add(p.id);
       out.push(p);
     }
@@ -116,4 +121,18 @@ function watch(onChange) {
   };
 }
 
-module.exports = { list, roots, userRoot, watch };
+/** The bundled author guide lands in the user's plugins folder once; user edits are never overwritten. */
+function ensureGuide() {
+  try {
+    if (!process.resourcesPath) return;
+    const src = path.join(process.resourcesPath, "plugins", "README.md");
+    const dest = path.join(userRoot(), "README.md");
+    if (fs.existsSync(dest) || !fs.existsSync(src)) return;
+    fs.mkdirSync(userRoot(), { recursive: true });
+    fs.copyFileSync(src, dest);
+  } catch {
+    // A read-only folder must not block boot — the guide is a convenience.
+  }
+}
+
+module.exports = { list, roots, userRoot, watch, ensureGuide };

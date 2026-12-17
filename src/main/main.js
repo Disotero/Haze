@@ -1965,6 +1965,7 @@ function migrateUserData() {
 function start() {
   migrateUserData();
   const fresh = settings.isFirstRun();
+  plugins.ensureGuide();
   settings.attachPlugins(plugins.list()); // DEFAULTS learn about plugins before load()
   settings.load();
   initWindowsStateStore();

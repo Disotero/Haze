@@ -54,6 +54,14 @@
       {
         "from": "native/haze-sys/target/release/haze-sys.exe",
         "to": "haze-sys.exe"
+      },
+      {
+        "from": "examples/plugins/net-test",
+        "to": "plugins/net-test"
+      },
+      {
+        "from": "examples/plugins/README.md",
+        "to": "plugins/README.md"
       }
     ],
     "win": {

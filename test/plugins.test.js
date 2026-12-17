@@ -110,3 +110,44 @@ test("attachPlugins seeds DEFAULTS; merge and normalize keep plugin settings", (
   assert.deepStrictEqual(s.plugins["a-good-nested"], { deep: { x: 1 } }, "unknown plugin ids survive");
   assert.strictEqual(settings.normalize(settings.merge(settings.DEFAULTS, { plugins: { junk: "nope" } })).plugins.junk, undefined);
 });
+
+test("scanner: a bundled extra loses to the user copy silently", () => {
+  const extra = fs.mkdtempSync(path.join(os.tmpdir(), "haze-extra-"));
+  const write = (name, id) => {
+    fs.mkdirSync(path.join(extra, name), { recursive: true });
+    fs.writeFileSync(path.join(extra, name, "manifest.json"), manifestOf({ id }));
+    fs.writeFileSync(path.join(extra, name, "main.js"), "export default () => ({});");
+  };
+  write("a-good", "a-good"); // same id as the user's plugin from the scanner test
+  write("bundled-only", "bundled-only");
+  process.env.HAZE_PLUGINS = extra;
+  try {
+    const list = plugins.list();
+    const dup = list.filter((p) => p.id === "a-good");
+    assert.ok(dup.every((p) => !p.dir.startsWith(extra)), "the bundled duplicate is not listed");
+    assert.ok(dup.some((p) => !p.error), "the user copy stays healthy");
+    assert.ok(list.some((p) => p.id === "bundled-only" && !p.error), "bundled-only plugins still load");
+  } finally {
+    delete process.env.HAZE_PLUGINS;
+    fs.rmSync(extra, { recursive: true, force: true });
+  }
+});
+
+test("ensureGuide copies the bundled guide once, never over user edits", () => {
+  const res = fs.mkdtempSync(path.join(os.tmpdir(), "haze-res-"));
+  fs.mkdirSync(path.join(res, "plugins"), { recursive: true });
+  fs.writeFileSync(path.join(res, "plugins", "README.md"), "guide v1");
+  const dest = path.join(dir, "plugins", "README.md");
+  process.resourcesPath = res;
+  try {
+    plugins.ensureGuide();
+    assert.strictEqual(fs.readFileSync(dest, "utf8"), "guide v1");
+    fs.writeFileSync(dest, "user edits");
+    plugins.ensureGuide();
+    assert.strictEqual(fs.readFileSync(dest, "utf8"), "user edits");
+  } finally {
+    delete process.resourcesPath;
+    fs.rmSync(res, { recursive: true, force: true });
+    fs.rmSync(dest, { force: true });
+  }
+});
