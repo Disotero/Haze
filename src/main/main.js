@@ -40,7 +40,7 @@ const { createBrowserShell } = require("./browser");
 const feeds = require("./feeds");
 const { createUpdater } = require("./updater");
 const plugins = require("./plugins");
-const { createPluginNet, validateRequest: validateNetRequest } = require("./pluginnet");
+const { createPluginNet, validateRequest: validateNetRequest, fetchText } = require("./pluginnet");
 
 const RENDERER = path.join(__dirname, "..", "renderer");
 const PRELOAD = path.join(__dirname, "..", "preload.js");
@@ -1667,7 +1667,7 @@ function registerWidgetIpc() {
   ipcMain.handle("plugin:fetch", (e, id, url) => {
     if (BrowserWindow.fromWebContents(e.sender) !== widgetsWin) throw new Error("plugin:fetch: сеть доступна только окну виджетов");
     if (typeof url !== "string" || !url) throw new Error("plugin:fetch: url должен быть непустой строкой");
-    return pluginNet.fetchText((req) => pluginNet.perform(req), url);
+    return fetchText(pluginNet.perform, url);
   });
   ipcMain.on("app:cmd", (e, cmd) => {
     if (BrowserWindow.fromWebContents(e.sender) !== settingsWin) return;

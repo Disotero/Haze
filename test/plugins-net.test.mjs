@@ -144,6 +144,13 @@ test("timeout rejects even when net ignores abort signals", async () => {
   assert.ok(Date.now() - started < 5000, "the deadline is enforced, not silently ignored");
 });
 
+test("timeout reads as таймаут even when net rejects with AbortError", async () => {
+  const b = bridge((url, init) => new Promise((_, reject) => {
+    init.signal.addEventListener("abort", () => reject(Object.assign(new Error("This operation was aborted"), { name: "AbortError" })));
+  }));
+  await assert.rejects(b.perform(validateRequest({ url: "https://10.255.255.1/hang", timeout: 300 })), /таймаут/);
+});
+
 test("no forced caching: two identical calls hit net twice", async () => {
   let calls = 0;
   const b = bridge(async () => (calls++, res(`n-${calls}`)));

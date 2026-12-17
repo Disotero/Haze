@@ -75,32 +75,89 @@ function validateRequest(input) {
 }
 
 /**
+ * net.fetch in Electron 45 follows redirects but answers `url: ""` — the
+ * final address is lost. net.request in manual mode reports every hop
+ * ('redirect' → followRedirect), so the final URL is ours to report.
+ * net.fetch's own "manual" mode is broken ("Redirect was cancelled"),
+ * hence net.request. No cookies from Haze's own browser are ever sent.
+ */
+function electronFetch(href, init = {}) {
+  const { net } = require("electron");
+  return new Promise((resolve, reject) => {
+    const req = net.request({ url: href, method: init.method || "GET", headers: init.headers, redirect: "manual", useSessionCookies: false });
+    let finalUrl = href;
+    let settled = false;
+    const fail = (e) => {
+      if (!settled) {
+        settled = true;
+        reject(e);
+      }
+    };
+    if (init.signal) {
+      const onAbort = () => {
+        req.abort();
+        fail(Object.assign(new Error("This operation was aborted"), { name: "AbortError" }));
+      };
+      if (init.signal.aborted) onAbort();
+      else init.signal.addEventListener("abort", onAbort, { once: true });
+    }
+    req.on("redirect", (_code, _method, newURL) => {
+      if (newURL) finalUrl = new URL(newURL, finalUrl).href;
+      req.followRedirect();
+    });
+    req.on("response", (res) => {
+      const chunks = [];
+      res.on("data", (c) => chunks.push(c));
+      res.on("error", fail);
+      res.on("aborted", () => fail(new Error("plugin:request: ответ оборван")));
+      res.on("end", () => {
+        if (settled) return;
+        settled = true;
+        const buffer = Buffer.concat(chunks);
+        const headers = res.headers || {};
+        resolve({
+          ok: res.statusCode >= 200 && res.statusCode < 300,
+          status: res.statusCode,
+          statusText: res.statusMessage || "",
+          url: finalUrl,
+          headers: { forEach: (cb) => Object.entries(headers).forEach(([k, v]) => cb(Array.isArray(v) ? v.join(", ") : String(v), k)) },
+          arrayBuffer: async () => buffer.buffer.slice(buffer.byteOffset, buffer.byteOffset + buffer.byteLength),
+        });
+      });
+    });
+    req.on("error", fail);
+    if (init.body !== undefined) req.write(typeof init.body === "string" ? init.body : Buffer.from(init.body));
+    req.end();
+  });
+}
+
+/**
  * Perform the request. `deps.fetchImpl` is injectable for `node --test`;
- * in Electron this is net.fetch over an isolated in-memory session (no
- * cookies from Haze's own browser are ever sent). Redirects are followed
- * by the network stack ("manual" mode is broken in Electron's net — it
- * answers "Redirect was cancelled").
+ * in Electron the default transport is electronFetch above.
  *
  * The timeout is a hard Promise.race deadline in addition to the abort
- * signal: field testing showed net.fetch can outlive its own signal, and
- * the caller must always get control back.
+ * signal: field testing showed the network stack can outlive its own
+ * signal, and the caller must always get control back.
  */
 function createPluginNet({ fetchImpl } = {}) {
   async function perform(req) {
     const init = { method: req.method, headers: req.headers, redirect: "follow" };
     if (req.body !== undefined && req.method !== "GET" && req.method !== "HEAD") init.body = req.body;
     let abortTimer = null;
+    let deadlineTimer = null;
     if (req.timeout) {
       const controller = new AbortController();
       init.signal = controller.signal;
       abortTimer = setTimeout(() => controller.abort(), req.timeout);
     }
-    const doFetch = fetchImpl || ((href, i) => require("electron").net.fetch(href, { useSessionCookies: false, ...i }));
+    const doFetch = fetchImpl || electronFetch;
     try {
       const res = await Promise.race([
         doFetch(req.url, init),
         ...(req.timeout
-          ? [new Promise((_, reject) => setTimeout(() => reject(new Error(`plugin:request: таймаут ${req.timeout} мс`)), req.timeout))]
+          ? [new Promise((_, reject) => {
+              deadlineTimer = setTimeout(() => reject(new Error(`plugin:request: таймаут ${req.timeout} мс`)), req.timeout);
+            })]
           : []),
       ]);
       const headers = {};
@@ -114,8 +171,14 @@ function createPluginNet({ fetchImpl } = {}) {
         headers,
         buffer,
       };
+    } catch (e) {
+      // net.fetch rejects with AbortError as soon as the deadline aborts it,
+      // often beating the deadline timer; the caller must read the same timeout.
+      if (req.timeout && e?.name === "AbortError") throw new Error(`plugin:request: таймаут ${req.timeout} мс`, { cause: e });
+      throw e;
     } finally {
       if (abortTimer) clearTimeout(abortTimer);
+      if (deadlineTimer) clearTimeout(deadlineTimer);
     }
   }
   return { perform };
