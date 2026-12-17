@@ -1,0 +1,4 @@
+.w-net-test .nt-title { font-size: 14px; font-weight: 700; margin-bottom: 6px; }
+.w-net-test .nt-row { font-size: 12px; line-height: 1.5; white-space: nowrap; }
+.w-net-test .nt-row .ok { color: #22c55e; font-weight: 700; }
+.w-net-test .nt-row .bad { color: #ef4444; font-weight: 700; }

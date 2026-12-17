@@ -1,0 +1,10 @@
+{
+  "id": "zz-net-test",
+  "name": "NET тест",
+  "description": "Наглядная E2E-проверка сети плагинов: request, compat fetch, WebSocket, таймаут. Нужен локальный сервер — node server.cjs",
+  "version": "1.0.0",
+  "author": "haze-test",
+  "icon": "📡",
+  "entry": "main.js",
+  "style": "style.css"
+}
