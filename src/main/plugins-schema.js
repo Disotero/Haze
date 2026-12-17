@@ -9,9 +9,6 @@ const ID_RE = /^[a-z][a-z0-9-]{1,32}$/;
 // traversal — the entry and style are resolved against the plugin dir alone.
 const ENTRY_RE = /^[\w.-]{1,64}\.js$/;
 const STYLE_RE = /^[\w.-]{1,64}\.css$/;
-// A bare hostname for "hosts" (the plugin's network whitelist): no scheme,
-// no path, no wildcards — exact names, subdomains of them are allowed.
-const HOST_RE = /^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$/;
 
 const parseVersion = (v) =>
   String(v || "0")
@@ -51,8 +48,6 @@ function validateManifest(text) {
   if (m.settings != null && !Array.isArray(m.settings)) return { error: "settings: массив описаний строк" };
   if (m.haze != null && !/^(>=|<=)?\s*[\d.]+$/.test(String(m.haze))) return { error: 'haze: диапазон версий, например ">=0.2"' };
   if (m.icon != null && typeof m.icon !== "string") return { error: "icon: строка-символ для списка настроек" };
-  if (m.hosts != null && (!Array.isArray(m.hosts) || m.hosts.length > 8 || !m.hosts.every((h) => typeof h === "string" && HOST_RE.test(h))))
-    return { error: 'hosts: массив имён сайтов (до 8) без схемы, например ["api.example.com"] — это вся сеть плагина' };
   return { value: { ...m, entry: m.entry || "main.js" } };
 }
 

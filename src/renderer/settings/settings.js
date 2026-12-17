@@ -213,15 +213,15 @@ function renderPluginsPage() {
     if (!p.error) {
       if (p.version) parts.push(`версия ${p.version}`);
       if (p.author) parts.push(p.author);
-      // An honest label: everyone can see where the plugin reaches before enabling it.
-      if (p.hosts?.length) parts.push(`ходит на ${p.hosts.join(", ")}`);
     }
     return `<div class="wcard ${!p.error && s.widgets[p.id] ? "on" : ""}">
       <span class="wicon">${esc(p.icon || "▫")}</span>
       <span><b>${esc(p.name || p.id)}</b><small>${esc(parts.join(" · "))}</small></span>
     </div>`;
   });
-  $("#pluginList").innerHTML = rows.length ? rows.join("") : `<p class="hint">Плагинов пока нет — киньте папку с manifest.json в папку плагинов ниже.</p>`;
+  $("#pluginList").innerHTML = rows.length
+    ? rows.join("")
+    : `<p class="hint">Плагинов пока нет — киньте папку с manifest.json в папку плагинов ниже.</p>`;
 }
 
 $("#openPlugins").onclick = () => window.cozy.openPluginsFolder();

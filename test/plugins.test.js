@@ -16,7 +16,6 @@ Module._load = function (request, ...rest) {
 const settings = require("../src/main/settings");
 const { validateManifest, satisfies } = require("../src/main/plugins-schema");
 const plugins = require("../src/main/plugins");
-const { createPluginNet, hostAllowed } = require("../src/main/pluginnet");
 
 test.after(() => fs.rmSync(dir, { recursive: true, force: true }));
 
@@ -38,9 +37,15 @@ test("manifest: bad ids, versions, entries and shapes are rejected", () => {
   assert.ok(validateManifest(manifestOf({ defaults: [1] })).error);
   assert.ok(validateManifest(manifestOf({ settings: {} })).error);
   assert.ok(validateManifest('{"id":"a","name":"n","version":"1.0.0"').error, "broken JSON");
-  assert.ok(!validateManifest(manifestOf({ hosts: ["api.example.com"] })).error, "good hosts pass");
-  for (const hosts of [["https://x.com"], ["*"], ["a"], [42], new Array(9).fill("api.x.com"), ["api.example.com/path"]])
-    assert.ok(validateManifest(manifestOf({ hosts })).error, JSON.stringify(hosts));
+});
+
+test("manifest: hosts is no longer validated — old manifests with any hosts still pass", () => {
+  // The whitelist era ended: the field is tolerated and ignored, whatever
+  // it holds, so plugins written before the open network keep installing.
+  for (const hosts of [["api.example.com"], ["https://x.com"], ["*"], [], undefined]) {
+    const r = validateManifest(manifestOf({ hosts }));
+    assert.strictEqual(r.error, undefined, JSON.stringify(hosts));
+  }
 });
 
 test("range: >= and exact versions, and nothing fancier", () => {
@@ -52,7 +57,7 @@ test("range: >= and exact versions, and nothing fancier", () => {
   assert.ok(!satisfies("0.1.4", ">=0.1 ~beta"));
 });
 
-// Scanner: fake userData/plugins with four folders, one per failure mode.
+// Scanner: fake userData/plugins with folders per failure mode.
 test("scanner: good, broken, duplicate and reserved ids sort out", () => {
   const root = path.join(dir, "plugins");
   const write = (name, files) => {
@@ -75,6 +80,21 @@ test("scanner: good, broken, duplicate and reserved ids sort out", () => {
   assert.match(byDir.get("e-missing").error, /не найден/);
 });
 
+test("scanner: stamp covers the whole plugin folder, including nested helpers", () => {
+  const root = path.join(dir, "plugins");
+  const byDir = () => new Map(plugins.list().map((p) => [path.basename(p.dir), p]));
+  const before = byDir().get("a-good").stamp;
+  assert.ok(before > 0, "a good plugin gets a positive stamp");
+
+  // Editing a nested helper module must raise the folder stamp — hot
+  // reload keys off it, so an untouched stamp would serve stale modules.
+  const lib = path.join(root, "a-good", "lib");
+  fs.mkdirSync(lib, { recursive: true });
+  fs.writeFileSync(path.join(lib, "helper.js"), "export const x = 1;");
+  const after = byDir().get("a-good").stamp;
+  assert.ok(after > before, "nested helper edit raises the stamp");
+});
+
 test("attachPlugins seeds DEFAULTS; merge and normalize keep plugin settings", () => {
   settings.attachPlugins([
     { id: "a-good", defaults: { days: 3 } },
@@ -89,67 +109,4 @@ test("attachPlugins seeds DEFAULTS; merge and normalize keep plugin settings", (
   assert.strictEqual(s.plugins["a-good"].days, 5);
   assert.deepStrictEqual(s.plugins["a-good-nested"], { deep: { x: 1 } }, "unknown plugin ids survive");
   assert.strictEqual(settings.normalize(settings.merge(settings.DEFAULTS, { plugins: { junk: "nope" } })).plugins.junk, undefined);
-});
-
-test("hostAllowed: exact and subdomains of declared hosts, nothing else", () => {
-  const hosts = ["api.example.com"];
-  assert.ok(hostAllowed("api.example.com", hosts));
-  assert.ok(hostAllowed("v2.api.example.com", hosts));
-  assert.ok(hostAllowed("API.EXAMPLE.COM", hosts));
-  assert.ok(!hostAllowed("evil-api.example.com.wrong.io", hosts));
-  assert.ok(!hostAllowed("notapi.example.com.wrong.io", hosts));
-  assert.ok(!hostAllowed("example.com", hosts));
-  assert.ok(!hostAllowed("api.example.com", []));
-  assert.ok(!hostAllowed("api.example.com", undefined));
-});
-
-test("pluginnet: whitelist, cache TTL, rate limit and size cap", async () => {
-  let calls = 0;
-  let clock = 1000000;
-  const ok = (body) => ({
-    ok: true,
-    status: 200,
-    headers: { get: () => null },
-    body: (async function* () {
-      yield Buffer.from(body);
-    })(),
-  });
-  const net = createPluginNet({
-    logError: () => {},
-    cacheDir: () => path.join(dir, "plugin-cache"),
-    now: () => clock,
-    fetchImpl: async () => (calls++, ok(`body-${calls}`)),
-  });
-
-  // No whitelist — no network, whatever the URL is.
-  await assert.rejects(net.fetch("p", [], "https://api.example.com/x"), /нет сети/);
-  await assert.rejects(net.fetch("p", ["api.example.com"], "http://api.example.com/x"), /https/);
-  await assert.rejects(net.fetch("p", ["api.example.com"], "https://evil.io/x"), /не в списке/);
-
-  // First pass hits the network, the next one inside the TTL is a cache hit.
-  const a = await net.fetch("p", ["api.example.com"], "https://api.example.com/x");
-  assert.strictEqual(a.cached, false);
-  assert.strictEqual(a.body, "body-1");
-  clock += 1000;
-  const b = await net.fetch("p", ["api.example.com"], "https://api.example.com/x");
-  assert.strictEqual(b.cached, true);
-  assert.strictEqual(b.body, "body-1");
-  assert.strictEqual(calls, 1);
-
-  // A different URL is a real pass but rate-limited right after one.
-  await assert.rejects(net.fetch("p", ["api.example.com"], "https://api.example.com/y"), /раза в минуту/);
-  clock += 310000; // past the 5-minute TTL of the first URL and past the rate limit
-  const c = await net.fetch("p", ["api.example.com"], "https://api.example.com/x");
-  assert.strictEqual(c.cached, false);
-  assert.strictEqual(c.body, "body-2");
-
-  // Oversized bodies are cut off with an error.
-  const big = createPluginNet({
-    logError: () => {},
-    cacheDir: () => path.join(dir, "plugin-cache"),
-    now: () => clock,
-    maxBytes: 4,
-    fetchImpl: async () => ok("0123456789"),
-  });
-  await assert.rejects(big.fetch("q", ["api.example.com"], "https://api.example.com/x"), /256 КБ|больше/);
 });

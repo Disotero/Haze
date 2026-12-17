@@ -51,7 +51,9 @@ contextBridge.exposeInMainWorld("cozy", {
   rescanPlugins: () => ipcRenderer.invoke("plugins:rescan"),
   openPluginsFolder: () => ipcRenderer.invoke("plugins:open"),
   onPlugins: on("plugins"),
-  // Plugin network: main fetches, the whitelist lives in the plugin's manifest
+  // Plugin network: universal HTTP bridge performed by main (CORS-free).
+  pluginRequest: (input) => ipcRenderer.invoke("plugin:request", input),
+  // Compat path for the old ctx.plugin.fetch(url)
   pluginFetch: (id, url) => ipcRenderer.invoke("plugin:fetch", id, url),
   // Updates from GitHub Releases (the state also arrives via on("update"))
   getUpdate: () => ipcRenderer.invoke("update:get"),

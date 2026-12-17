@@ -45,16 +45,25 @@ function readOne(root, name) {
   if (p.style && !fs.existsSync(path.join(dir, p.style))) return { id: p.id, dir, error: `${p.style} не найден`, manifest: p };
   p.entryUrl = pathToFileURL(path.join(dir, p.entry)).href;
   p.styleUrl = p.style ? pathToFileURL(path.join(dir, p.style)).href : null;
-  // Newest file time, for hot reload: the renderer re-imports only plugins
-  // whose stamp changed, the rest keep their live module.
-  const stampOf = (f) => {
+  // Newest file time across the whole plugin folder (recursively): hot
+  // reload must react to helper modules, nested styles and assets too —
+  // the plugin's module graph changes with any of its files.
+  let stamp = 0;
+  let entries = [];
+  try {
+    entries = fs.readdirSync(dir, { withFileTypes: true, recursive: true });
+  } catch {
+    // unreadable folder: stamp 0, the plugin still loads by its manifest
+  }
+  for (const e of entries) {
+    if (!e.isFile()) continue;
     try {
-      return fs.statSync(f).mtimeMs;
+      stamp = Math.max(stamp, fs.statSync(path.join(e.parentPath, e.name)).mtimeMs);
     } catch {
-      return 0;
+      // a file vanished mid-scan — its stamp doesn't matter
     }
-  };
-  p.stamp = Math.max(stampOf(path.join(dir, "manifest.json")), stampOf(path.join(dir, p.entry)), p.style ? stampOf(path.join(dir, p.style)) : 0);
+  }
+  p.stamp = stamp;
   return p;
 }
 

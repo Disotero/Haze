@@ -22,6 +22,14 @@ export function createRegistry() {
     registerBroken(id, manifest, error) {
       factories.set(id, { factory: null, source: "plugin", manifest: manifest || null, error });
     },
+    /** Drop a plugin's registration entirely (folder deleted on disk). */
+    unregister(id) {
+      const prev = factories.get(id);
+      if (!prev || prev.source === "builtin") return false;
+      return factories.delete(id);
+    },
+    /** Ids of currently registered plugins — used to detect removals. */
+    pluginIds: () => [...factories.entries()].filter(([, e]) => e.source === "plugin").map(([id]) => id),
     get: (id) => factories.get(id) || null,
     ids: () => [...factories.keys()],
   };

@@ -389,16 +389,18 @@ mountAll();
 window.cozy.widgetsReady();
 
 window.cozy.onSettings(applySettings);
-// Hot reload: changed plugins re-import and remount (syncWidgets mounts the
-// unmounted ones back and drops the gone ones), untouched ones stay as they
-// are. Events are chained so a slow re-import can't interleave two lists.
+// Hot reload: a change to ANY file of ANY plugin can affect a mounted
+// widget and modules already sitting in the ES-module cache (an edited
+// helper.js is served stale if only the entry is re-imported). The one
+// predictable refresh is a full reload of the widgets window — it re-reads
+// settings, re-imports every plugin fresh and re-mounts all widgets.
+// Events are chained so a burst of watcher fires can't double-reload.
 let pluginsReload = Promise.resolve();
 window.cozy.onPlugins((list) => {
   pluginsReload = pluginsReload.then(async () => {
     try {
       const touched = await loadPlugins(registry, list || [], { reload: true });
-      for (const id of touched) unmountOne(id);
-      syncWidgets();
+      if (touched.length) location.reload();
     } catch (e) {
       console.error("[plugins] reload failed:", e);
     }

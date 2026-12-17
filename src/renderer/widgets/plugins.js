@@ -29,6 +29,18 @@ function swapStyle(p) {
 export async function loadPlugins(registry, installed, { reload = false } = {}) {
   const touched = [];
   const bust = `?t=${Date.now()}`;
+  if (reload) {
+    // Plugins whose folder disappeared from disk: unregister the factory
+    // and drop the styles — the caller unmounts the widget itself.
+    const ids = new Set((installed || []).map((p) => p.id));
+    for (const id of registry.pluginIds()) {
+      if (!ids.has(id)) {
+        registry.unregister(id);
+        touched.push(id);
+        console.log(`[plugin ${id}] удалён с диска`);
+      }
+    }
+  }
   for (const p of installed || []) {
     const prev = registry.get(p.id);
     if (reload && !p.error && prev?.factory && prev?.manifest?.stamp === p.stamp) continue; // untouched: keep it
@@ -80,9 +92,23 @@ function pluginCtx(ctx, p) {
       return ctx.saveEntry("plugins", id, { ...cfgOf(ctx.s), ...patch });
     },
     /**
-     * Network, only for hosts this plugin declared in manifest.json ("hosts").
-     * Main fetches and checks everything; returns { body, cached, at } or
-     * throws with a readable reason (no whitelist, off-list host, rate limit).
+     * Universal HTTP request performed by main (no CORS restrictions, no
+     * host lists — the plugin owns its traffic). Returns a real fetch-like
+     * Response: .ok, .status, .headers.get(), .json()/.text()/.arrayBuffer().
+     * HTTP errors (401/404/500…) come back as normal responses; only
+     * transport failures (DNS, timeout) reject. options: { method, headers,
+     * body (string | bytes), timeout (ms) }.
+     */
+    request(url, options = {}) {
+      return window.cozy.pluginRequest({ url, ...options }).then((r) => {
+        const response = new Response(r.buffer, { status: r.status, statusText: r.statusText, headers: r.headers });
+        Object.defineProperty(response, "url", { value: r.url });
+        return response;
+      });
+    },
+    /**
+     * Compat: plain GET returning { body, cached: false, at }. Built on the
+     * same bridge as request(); new code should prefer ctx.plugin.request().
      */
     fetch(url) {
       return window.cozy.pluginFetch(id, url);

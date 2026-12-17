@@ -107,9 +107,11 @@ const clockwork = createClockwork({
 // when the app quits. A dev run never checks (see updater.js).
 const updater = createUpdater({ broadcast, logError, isGaming: () => gaming });
 
-// Outbound network for plugins: main fetches, the whitelist comes from the
-// plugin's own manifest (pluginnet.js); nothing here trusts the renderer.
-const pluginNet = createPluginNet({ logError, cacheDir: () => path.join(app.getPath("userData"), "plugin-cache") });
+// Outbound network for plugins: plugins are user-installed code and own
+// their traffic — main performs HTTP for them (CORS-free) with no host
+// lists or limits (pluginnet.js). The IPC handlers below only serve the
+// widgets window, where plugins actually run.
+const pluginNet = createPluginNet();
 
 // Errors go to %APPDATA%\Haze\errors.log instead of a blocking error dialog.
 // The log is capped: past LOG_MAX it moves to errors.log.1 (one generation),
@@ -1656,12 +1658,16 @@ function registerWidgetIpc() {
     return list;
   });
   ipcMain.handle("plugins:open", () => shell.openPath(plugins.userRoot()));
-  // Plugin network: hosts are resolved from THIS plugin's fresh manifest,
-  // never from the renderer's word (pluginnet.js checks and limits the rest).
-  ipcMain.handle("plugin:fetch", (_e, id, url) => {
-    if (typeof id !== "string" || typeof url !== "string") throw new Error("plugin:fetch: плохие аргументы");
-    const p = plugins.list().find((x) => x.id === id && !x.error);
-    return pluginNet.fetch(id, p?.hosts, url);
+  // Plugin network: universal HTTP bridge, widgets window only.
+  ipcMain.handle("plugin:request", (e, input) => {
+    if (BrowserWindow.fromWebContents(e.sender) !== widgetsWin) throw new Error("plugin:request: сеть доступна только окну виджетов");
+    return pluginNet.perform(pluginNet.validateRequest(input));
+  });
+  // Compat: the old ctx.plugin.fetch(url) — plain GET returning { body, cached, at }.
+  ipcMain.handle("plugin:fetch", (e, id, url) => {
+    if (BrowserWindow.fromWebContents(e.sender) !== widgetsWin) throw new Error("plugin:fetch: сеть доступна только окну виджетов");
+    if (typeof url !== "string" || !url) throw new Error("plugin:fetch: url должен быть непустой строкой");
+    return pluginNet.fetchText((req) => pluginNet.perform(req), url);
   });
   ipcMain.on("app:cmd", (e, cmd) => {
     if (BrowserWindow.fromWebContents(e.sender) !== settingsWin) return;

@@ -13,6 +13,10 @@ export default [
     languageOptions: { sourceType: "commonjs", ecmaVersion: 2025, globals: { ...globals.node } },
   },
   {
+    files: ["test/**/*.mjs"],
+    languageOptions: { sourceType: "module", ecmaVersion: 2025, globals: { ...globals.node } },
+  },
+  {
     files: ["src/renderer/**/*.js"],
     languageOptions: { sourceType: "module", ecmaVersion: 2025, globals: { ...globals.browser } },
     plugins: { "no-unsanitized": nounsanitized },

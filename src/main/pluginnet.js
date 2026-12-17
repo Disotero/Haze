@@ -1,105 +1,110 @@
-// Outbound network for widget plugins: main fetches, the renderer never does
-// (its CSP still has connect-src 'none'). A plugin may only reach hosts its
-// manifest declares ("hosts"), over https, with a per-plugin rate limit on
-// real passes, a size cap, a timeout and a small on-disk cache with TTL.
-// No redirects, no cookies sent, no code downloads — this channel is for
-// JSON/text APIs.
+// Universal HTTP bridge for widget plugins. Plugins are user-installed code
+// and the user owns what they talk to (see docs/PLUGINS.md), so there are no
+// host lists, rate limits or server-side caches here — a plugin talks to any
+// API it wants, with its own headers, methods and bodies.
 //
-// The whitelist comes from the plugin's own manifest, resolved in main.js —
-// never from the renderer's word. Pure helpers (hostAllowed, freshness) are
-// importable from `node --test`; the rest is injectable (now, fetchImpl).
+// The renderer's CSP allows direct fetch/WebSocket, but CORS still applies to
+// browser-side requests, so this bridge exists for APIs without CORS: main
+// performs the request with Electron's net and returns a fully serialized
+// response (status, headers, final URL, bytes). The renderer rebuilds a real
+// `Response` from it, so plugins get the usual .json()/.text()/.arrayBuffer().
+//
+// HTTP errors (401/404/500…) are normal results, not transport errors: the
+// full response comes back with ok=false. Only transport-level failures
+// (DNS, timeout, aborted) reject the promise.
+//
+// Requests are never cached and never logged (URLs may carry tokens).
+// Only the widgets window may call this IPC — the handler in main.js checks
+// the sender.
 
-const fs = require("node:fs");
-const path = require("node:path");
-const crypto = require("node:crypto");
+const REQUEST_METHODS = new Set(["GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS"]);
+const MAX_TIMEOUT_MS = 10 * 60 * 1000; // 10 minutes, for long-polling APIs
 
-/** True when hostname equals a declared host or is a subdomain of one. */
-function hostAllowed(hostname, hosts) {
-  const h = String(hostname || "").toLowerCase();
-  return (hosts || []).some((d) => h === String(d).toLowerCase() || h.endsWith(`.${String(d).toLowerCase()}`));
-}
+/**
+ * Validate and normalize a request coming over IPC. Throws with a readable
+ * message on anything malformed — a bad argument must not reach net.
+ */
+function validateRequest(input) {
+  if (!input || typeof input !== "object" || Array.isArray(input)) {
+    throw new Error("plugin:request: ожидается объект { url, method?, headers?, body?, timeout? }");
+  }
+  if (typeof input.url !== "string" || !input.url.trim()) throw new Error("plugin:request: пустой адрес");
+  let url;
+  try {
+    url = new URL(input.url.trim());
+  } catch {
+    throw new Error("plugin:request: адрес не читается");
+  }
+  if (url.protocol !== "http:" && url.protocol !== "https:") {
+    throw new Error("plugin:request: поддерживаются только http и https (ws — напрямую из плагина)");
+  }
+  const method = typeof input.method === "string" && input.method.trim() ? input.method.trim().toUpperCase() : "GET";
+  if (!REQUEST_METHODS.has(method)) throw new Error(`plugin:request: неизвестный метод «${method}»`);
 
-function createPluginNet({
-  logError,
-  cacheDir,
-  now = Date.now,
-  ttlMs = 5 * 60 * 1000,
-  limitMs = 60 * 1000,
-  maxBytes = 256 * 1024,
-  timeoutMs = 10 * 1000,
-  cacheEntries = 20,
-  fetchImpl,
-} = {}) {
-  const lastPass = new Map(); // pluginId → ms of the last real network pass
-
-  const loadCache = (id) => {
-    try {
-      return JSON.parse(fs.readFileSync(path.join(cacheDir(), `${id}.json`), "utf8"));
-    } catch {
-      return {};
+  const headers = {};
+  if (input.headers != null) {
+    if (typeof input.headers !== "object" || Array.isArray(input.headers)) {
+      throw new Error("plugin:request: headers должен быть объектом { «Имя»: «значение» }");
     }
-  };
-  const saveCache = (id, data) => {
-    try {
-      fs.mkdirSync(cacheDir(), { recursive: true });
-      fs.writeFileSync(path.join(cacheDir(), `${id}.json`), JSON.stringify(data));
-    } catch (e) {
-      logError("pluginnet cache", e);
+    for (const [name, value] of Object.entries(input.headers)) {
+      if (typeof name !== "string" || !name.trim() || typeof value !== "string") {
+        throw new Error("plugin:request: каждый заголовок — пара строк { имя: значение }");
+      }
+      headers[name.trim()] = value;
+      if (Object.keys(headers).length > 64) throw new Error("plugin:request: слишком много заголовков (максимум 64)");
     }
-  };
-
-  /**
-   * Fetch for one plugin. `hosts` is its manifest declaration; a plugin
-   * without it has no network at all. Cache hits skip the rate limit —
-   * a plugin polling once a minute with a 5-minute TTL hits the network
-   * once per five.
-   */
-  async function fetch(pluginId, hosts, url) {
-    if (typeof url !== "string" || !url.trim()) throw new Error("plugin:fetch: пустой адрес");
-    let u;
-    try {
-      u = new URL(url);
-    } catch {
-      throw new Error("plugin:fetch: адрес не читается");
-    }
-    if (u.protocol !== "https:") throw new Error("plugin:fetch: только https");
-    if (!Array.isArray(hosts) || !hosts.length)
-      throw new Error("plugin:fetch: у плагина нет сети — добавь hosts в manifest.json");
-    if (!hostAllowed(u.hostname, hosts)) throw new Error(`plugin:fetch: ${u.hostname} не в списке сайтов плагина`);
-
-    const hash = crypto.createHash("sha1").update(u.href).digest("hex");
-    const cache = loadCache(pluginId);
-    const hit = cache[hash];
-    if (hit && now() - hit.at < ttlMs) return { body: hit.body, cached: true, at: hit.at };
-
-    const last = lastPass.get(pluginId) || 0;
-    if (now() - last < limitMs) throw new Error("plugin:fetch: не чаще раза в минуту");
-    lastPass.set(pluginId, now());
-
-    // Electron's net (loaded lazily: tests inject fetchImpl instead).
-    // In-memory session, no cookies, redirects refused: the declared host
-    // is the whole world of this request.
-    const doFetch = fetchImpl || ((href, init) => require("electron").net.fetch(href, { partition: "pluginnet", useSessionCookies: false, ...init }));
-    const res = await doFetch(u.href, { signal: AbortSignal.timeout(timeoutMs), redirect: "error", headers: { accept: "application/json, text/plain, */*" } });
-    if (!res.ok) throw new Error(`plugin:fetch: HTTP ${res.status}`);
-    if (Number(res.headers?.get?.("content-length") || 0) > maxBytes) throw new Error("plugin:fetch: ответ больше 256 КБ");
-    let body = "";
-    let size = 0;
-    for await (const chunk of res.body) {
-      size += chunk.length;
-      if (size > maxBytes) throw new Error("plugin:fetch: ответ больше 256 КБ");
-      body += Buffer.from(chunk).toString("utf8");
-    }
-
-    cache[hash] = { at: now(), url: u.href, body };
-    const fresh = Object.entries(cache)
-      .sort((a, b) => b[1].at - a[1].at)
-      .slice(0, cacheEntries);
-    saveCache(pluginId, Object.fromEntries(fresh));
-    return { body, cached: false, at: now() };
   }
 
-  return { fetch };
+  let body;
+  if (input.body != null) {
+    const isBytes = input.body instanceof Uint8Array || input.body instanceof ArrayBuffer;
+    if (typeof input.body !== "string" && !isBytes) {
+      throw new Error("plugin:request: body должен быть строкой или бинарными данными (для JSON передавай JSON.stringify)");
+    }
+    body = input.body;
+  }
+
+  let timeout = null;
+  if (input.timeout != null) {
+    timeout = Number(input.timeout);
+    if (!Number.isFinite(timeout) || timeout <= 0) throw new Error("plugin:request: timeout — положительное число миллисекунд");
+    if (timeout > MAX_TIMEOUT_MS) timeout = MAX_TIMEOUT_MS;
+  }
+
+  return { url: url.href, method, headers, body, timeout };
 }
 
-module.exports = { createPluginNet, hostAllowed };
+/**
+ * Perform the request. `deps.fetchImpl` is injectable for `node --test`;
+ * in Electron this is net.fetch over an isolated in-memory session (no
+ * cookies from Haze's own browser are ever sent).
+ */
+function createPluginNet({ fetchImpl } = {}) {
+  async function perform(req) {
+    const init = { method: req.method, headers: req.headers, redirect: "follow" };
+    if (req.body !== undefined && req.method !== "GET" && req.method !== "HEAD") init.body = req.body;
+    if (req.timeout) init.signal = AbortSignal.timeout(req.timeout);
+    const doFetch = fetchImpl || ((href, i) => require("electron").net.fetch(href, { useSessionCookies: false, ...i }));
+    const res = await doFetch(req.url, init);
+    const headers = {};
+    if (res.headers && typeof res.headers.forEach === "function") res.headers.forEach((v, k) => (headers[k] = v));
+    const buffer = new Uint8Array(await res.arrayBuffer());
+    return {
+      ok: Boolean(res.ok),
+      status: res.status || 0,
+      statusText: res.statusText || "",
+      url: res.url || req.url,
+      headers,
+      buffer,
+    };
+  }
+  return { perform };
+}
+
+/** Compatibility path for the old ctx.plugin.fetch(url): plain GET text. */
+async function fetchText(perform, url) {
+  const res = await perform(validateRequest({ url }));
+  return { body: new TextDecoder("utf-8").decode(res.buffer), cached: false, at: Date.now() };
+}
+
+module.exports = { validateRequest, createPluginNet, fetchText, REQUEST_METHODS };
