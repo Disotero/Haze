@@ -1,7 +1,13 @@
 // Universal HTTP bridge for widget plugins. Plugins are user-installed code
 // and the user owns what they talk to (see docs/PLUGINS.md), so there are no
-// host lists, rate limits or server-side caches here — a plugin talks to any
-// API it wants, with its own headers, methods and bodies.
+// host lists or server-side caches here — a plugin talks to any API it wants,
+// with its own headers, methods and bodies.
+//
+// The bridge runs inside the main process, so a few resource guard rails keep
+// a careless (not hostile — hostile is the user's own choice) plugin from
+// taking the whole app down: a default request timeout (overridable up to
+// MAX_TIMEOUT_MS for long-polling APIs), a hard cap on response body size and
+// a limit on concurrent in-flight requests. Everything else stays open.
 //
 // The renderer's CSP allows direct fetch/WebSocket, but CORS still applies to
 // browser-side requests, so this bridge exists for APIs without CORS: main
@@ -11,14 +17,17 @@
 //
 // HTTP errors (401/404/500…) are normal results, not transport errors: the
 // full response comes back with ok=false. Only transport-level failures
-// (DNS, timeout, aborted) reject the promise.
+// (DNS, timeout, aborted, oversized body) reject the promise.
 //
 // Requests are never cached and never logged (URLs may carry tokens).
 // Only the widgets window may call this IPC — the handler in main.js checks
 // the sender.
 
 const REQUEST_METHODS = new Set(["GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS"]);
+const DEFAULT_TIMEOUT_MS = 60 * 1000; // unless the plugin asks for more (or less)
 const MAX_TIMEOUT_MS = 10 * 60 * 1000; // 10 minutes, for long-polling APIs
+const MAX_RESPONSE_BYTES = 20 * 1024 * 1024; // buffered in main — a hard cap, not a suggestion
+const MAX_CONCURRENT_REQUESTS = 8; // per app: more means the bridge is being flooded
 
 /**
  * Validate and normalize a request coming over IPC. Throws with a readable
@@ -64,7 +73,9 @@ function validateRequest(input) {
     body = input.body;
   }
 
-  let timeout = null;
+  // A hung host must never leave a request pending forever in the main
+  // process, so a plugin that forgets the timeout still gets one.
+  let timeout = DEFAULT_TIMEOUT_MS;
   if (input.timeout != null) {
     timeout = Number(input.timeout);
     if (!Number.isFinite(timeout) || timeout <= 0) throw new Error("plugin:request: timeout — положительное число миллисекунд");
@@ -87,6 +98,7 @@ function electronFetch(href, init = {}) {
     const req = net.request({ url: href, method: init.method || "GET", headers: init.headers, redirect: "manual", useSessionCookies: false });
     let finalUrl = href;
     let settled = false;
+    let received = 0; // the body is buffered in main: cap it before it becomes an OOM
     const fail = (e) => {
       if (!settled) {
         settled = true;
@@ -107,7 +119,15 @@ function electronFetch(href, init = {}) {
     });
     req.on("response", (res) => {
       const chunks = [];
-      res.on("data", (c) => chunks.push(c));
+      res.on("data", (c) => {
+        received += c.length;
+        if (received > MAX_RESPONSE_BYTES) {
+          req.abort();
+          fail(new Error(`plugin:request: ответ больше ${Math.round(MAX_RESPONSE_BYTES / 1024 / 1024)} МБ — скачивание прервано`));
+          return;
+        }
+        chunks.push(c);
+      });
       res.on("error", fail);
       res.on("aborted", () => fail(new Error("plugin:request: ответ оборван")));
       res.on("end", () => {
@@ -140,45 +160,59 @@ function electronFetch(href, init = {}) {
  * signal, and the caller must always get control back.
  */
 function createPluginNet({ fetchImpl } = {}) {
+  let inFlight = 0; // a widget flooding the bridge floods the whole app — cap it
   async function perform(req) {
-    const init = { method: req.method, headers: req.headers, redirect: "follow" };
-    if (req.body !== undefined && req.method !== "GET" && req.method !== "HEAD") init.body = req.body;
-    let abortTimer = null;
-    let deadlineTimer = null;
-    if (req.timeout) {
-      const controller = new AbortController();
-      init.signal = controller.signal;
-      abortTimer = setTimeout(() => controller.abort(), req.timeout);
+    if (inFlight >= MAX_CONCURRENT_REQUESTS) {
+      throw new Error(`plugin:request: слишком много одновременных запросов (${MAX_CONCURRENT_REQUESTS}) — дождитесь завершения предыдущих`);
     }
-    const doFetch = fetchImpl || electronFetch;
+    inFlight++;
     try {
-      const res = await Promise.race([
-        doFetch(req.url, init),
-        ...(req.timeout
-          ? [new Promise((_, reject) => {
-              deadlineTimer = setTimeout(() => reject(new Error(`plugin:request: таймаут ${req.timeout} мс`)), req.timeout);
-            })]
-          : []),
-      ]);
-      const headers = {};
-      if (res.headers && typeof res.headers.forEach === "function") res.headers.forEach((v, k) => (headers[k] = v));
-      const buffer = new Uint8Array(await res.arrayBuffer());
-      return {
-        ok: Boolean(res.ok),
-        status: res.status || 0,
-        statusText: res.statusText || "",
-        url: res.url || req.url,
-        headers,
-        buffer,
-      };
-    } catch (e) {
-      // net.fetch rejects with AbortError as soon as the deadline aborts it,
-      // often beating the deadline timer; the caller must read the same timeout.
-      if (req.timeout && e?.name === "AbortError") throw new Error(`plugin:request: таймаут ${req.timeout} мс`, { cause: e });
-      throw e;
+      const init = { method: req.method, headers: req.headers, redirect: "follow" };
+      if (req.body !== undefined && req.method !== "GET" && req.method !== "HEAD") init.body = req.body;
+      let abortTimer = null;
+      let deadlineTimer = null;
+      if (req.timeout) {
+        const controller = new AbortController();
+        init.signal = controller.signal;
+        abortTimer = setTimeout(() => controller.abort(), req.timeout);
+      }
+      const doFetch = fetchImpl || electronFetch;
+      try {
+        const res = await Promise.race([
+          doFetch(req.url, init),
+          ...(req.timeout
+            ? [new Promise((_, reject) => {
+                deadlineTimer = setTimeout(() => reject(new Error(`plugin:request: таймаут ${req.timeout} мс`)), req.timeout);
+              })]
+            : []),
+        ]);
+        const headers = {};
+        if (res.headers && typeof res.headers.forEach === "function") res.headers.forEach((v, k) => (headers[k] = v));
+        const buffer = new Uint8Array(await res.arrayBuffer());
+        // The cap checked again on the assembled body: fetchImpl may skip
+        // streaming (tests, future transports) and hand over the whole thing.
+        if (buffer.byteLength > MAX_RESPONSE_BYTES) {
+          throw new Error(`plugin:request: ответ больше ${Math.round(MAX_RESPONSE_BYTES / 1024 / 1024)} МБ — обрезан`);
+        }
+        return {
+          ok: Boolean(res.ok),
+          status: res.status || 0,
+          statusText: res.statusText || "",
+          url: res.url || req.url,
+          headers,
+          buffer,
+        };
+      } catch (e) {
+        // net.fetch rejects with AbortError as soon as the deadline aborts it,
+        // often beating the deadline timer; the caller must read the same timeout.
+        if (req.timeout && e?.name === "AbortError") throw new Error(`plugin:request: таймаут ${req.timeout} мс`, { cause: e });
+        throw e;
+      } finally {
+        if (abortTimer) clearTimeout(abortTimer);
+        if (deadlineTimer) clearTimeout(deadlineTimer);
+      }
     } finally {
-      if (abortTimer) clearTimeout(abortTimer);
-      if (deadlineTimer) clearTimeout(deadlineTimer);
+      inFlight--;
     }
   }
   return { perform };

@@ -2,6 +2,7 @@
 const fs = require("node:fs");
 const path = require("node:path");
 const { app } = require("electron");
+const { defaultGrants, normalizeGrants } = require("./plugin-capabilities");
 
 const DEFAULTS = {
   theme: "auto", // auto | light | dark
@@ -97,6 +98,11 @@ const DEFAULTS = {
   // at boot (attachPlugins). Unknown keys survive merge/normalize, so a
   // plugin's settings outlive updates of Haze and of the plugin itself.
   plugins: {},
+  // Per-plugin capability grants, keyed by plugin id: { network, dialogs,
+  // launch, system, external, notify, settings } booleans. Seeded at boot by
+  // attachPlugins (network on for backward compat, sensitive off). The broker
+  // reads these live, so a revocation takes effect without a restart.
+  pluginPermissions: {},
   // Per-widget size factor, keyed by widget id.
   scales: {},
   // Free width/height per widget id from the edge grips: { w?, h? } (unscaled px).
@@ -181,6 +187,10 @@ function normalize(s) {
   }
   // Plugin config: any plain object per plugin id (same shape as launchers).
   s.plugins = mapOf(s.plugins, isPlain);
+  // Capability grants: a clean boolean set per plugin id (unknown keys dropped,
+  // missing keys fall back to the defaults — network on, sensitive off).
+  s.pluginPermissions = mapOf(s.pluginPermissions, isPlain);
+  for (const [id, g] of Object.entries(s.pluginPermissions)) s.pluginPermissions[id] = normalizeGrants(g);
   s.dock.pinned = objects(list(s.dock.pinned).map((p) => (typeof p === "string" ? { path: p } : p)))
     .filter((p) => typeof p.path === "string" && p.path)
     .map((p) => ({ ...p, name: str(p.name) }));
@@ -233,6 +243,9 @@ function attachPlugins(installed) {
     if (p.error) continue;
     DEFAULTS.widgets[p.id] = false;
     DEFAULTS.plugins[p.id] = structuredClone(isPlain(p.defaults) ? p.defaults : {});
+    // Migration: a plugin installed before capabilities existed gets the
+    // default grant set (network on, sensitive off) so it keeps working.
+    if (!Object.hasOwn(DEFAULTS.pluginPermissions, p.id)) DEFAULTS.pluginPermissions[p.id] = defaultGrants();
   }
 }
 

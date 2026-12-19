@@ -44,8 +44,17 @@ function browser() {
   });
   // Look like the plain Chrome this is: no Electron/app tokens in the UA.
   win.webContents.setUserAgent(win.webContents.getUserAgent().replace(/ Electron\/\S+/, "").replace(/ \S+\/\d+\.\d+\.\d+(?= Chrome)/, ""));
+  // The page only needs to load its HTML: no permission a site can request
+  // (geolocation, notifications, camera…) has any business being granted by an
+  // invisible window. Deny everything, requests and passive checks alike.
+  const ses = session.fromPartition("persist:hltv");
+  ses.setPermissionRequestHandler((wc, permission, cb) => {
+    console.error(`[hltv] permission denied: ${permission} (${wc?.getURL() || "?"})`);
+    cb(false);
+  });
+  ses.setPermissionCheckHandler(() => false);
   // Pictures and fonts aren't needed to read the lists.
-  session.fromPartition("persist:hltv").webRequest.onBeforeRequest({ urls: ["*://*/*"] }, (d, cb) =>
+  ses.webRequest.onBeforeRequest({ urls: ["*://*/*"] }, (d, cb) =>
     cb({ cancel: ["image", "font", "media"].includes(d.resourceType) })
   );
   return win;
