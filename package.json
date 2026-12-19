@@ -1,7 +1,7 @@
 {
   "name": "haze",
   "productName": "Haze",
-  "version": "0.4.1",
+  "version": "0.5.0",
   "private": true,
   "description": "Haze — live wallpaper, widgets, control bar and dock for Windows",
   "main": "src/main/main.js",
