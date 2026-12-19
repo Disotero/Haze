@@ -80,6 +80,14 @@ function pluginCtx(ctx, p) {
   const c = Object.create(ctx);
   const id = p.id;
   const cfgOf = (s) => s.plugins?.[id] || {};
+  // Relay one action through main into the isolated execution context, bound
+  // to THIS plugin id, and unwrap the broker's { ok, result } envelope. A
+  // denial/revocation/error rejects with a readable message the plugin can show.
+  const relay = (action, params) =>
+    window.cozy.pluginRelay({ pluginId: id, action, params }).then((r) => {
+      if (!r || r.ok === false) throw new Error((r && r.error) || "действие отклонено");
+      return r.result;
+    });
   c.plugin = {
     id,
     version: p.version || "",
@@ -93,26 +101,43 @@ function pluginCtx(ctx, p) {
     },
     /**
      * Universal HTTP request performed by main (no CORS restrictions, no
-     * host lists — the plugin owns its traffic). Returns a real fetch-like
-     * Response: .ok, .status, .headers.get(), .json()/.text()/.arrayBuffer().
-     * HTTP errors (401/404/500…) come back as normal responses; only
-     * transport failures (DNS, timeout) reject. options: { method, headers,
-     * body (string | bytes), timeout (ms) }.
+     * host lists — the plugin owns its traffic). Goes through the capability
+     * broker (the `network` grant, on by default) via the isolated execution
+     * context. Returns a real fetch-like Response: .ok, .status, .headers.get(),
+     * .json()/.text()/.arrayBuffer(). HTTP errors (401/404/500…) come back as
+     * normal responses; only transport failures (DNS, timeout) reject.
+     * options: { method, headers, body (string | bytes), timeout (ms) }.
      */
     request(url, options = {}) {
-      return window.cozy.pluginRequest({ url, ...options }).then((r) => {
-        const response = new Response(r.buffer, { status: r.status, statusText: r.statusText, headers: r.headers });
-        Object.defineProperty(response, "url", { value: r.url });
+      return relay("plugin:request", { url, ...options }).then((b) => {
+        const response = new Response(b.buffer, { status: b.status, statusText: b.statusText, headers: b.headers });
+        Object.defineProperty(response, "url", { value: b.url });
         return response;
       });
     },
     /**
      * Compat: plain GET returning { body, cached: false, at }. Built on the
-     * same bridge as request(); new code should prefer ctx.plugin.request().
+     * same brokered bridge as request(); new code should prefer request().
      */
     fetch(url) {
-      return window.cozy.pluginFetch(id, url);
+      return relay("plugin:fetch", { url });
     },
+    /**
+     * Request a privileged action through the API broker. Main checks the
+     * plugin's capability grant and, for sensitive actions, shows the user a
+     * confirmation dialog (plugin name, action, parameters) before performing
+     * it. Resolves with the action's result; rejects if the grant is missing,
+     * the user denies, or the action fails. See docs/PLUGINS.md for the action
+     * vocabulary and the capability each one needs.
+     */
+    action(action, params = {}) {
+      return relay(action, params);
+    },
+    // Convenience wrappers over action() for the common sensitive operations.
+    pickFile: (kind) => relay("dialog:pick", { kind }),
+    launch: (path) => relay("app:launch", { path }),
+    openExternal: (url) => relay("open:external", { url }),
+    notify: (title, body) => relay("notify", { title, body }),
   };
   return c;
 }

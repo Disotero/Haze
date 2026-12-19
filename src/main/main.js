@@ -41,6 +41,9 @@ const feeds = require("./feeds");
 const { createUpdater } = require("./updater");
 const plugins = require("./plugins");
 const { createPluginNet, validateRequest: validateNetRequest, fetchText } = require("./pluginnet");
+const { createBroker, brokerSenderAllowed } = require("./plugin-broker");
+const { createPluginContext } = require("./plugin-context");
+const { CAPABILITIES, normalizeGrants } = require("./plugin-capabilities");
 
 const RENDERER = path.join(__dirname, "..", "renderer");
 const PRELOAD = path.join(__dirname, "..", "preload.js");
@@ -112,6 +115,108 @@ const updater = createUpdater({ broadcast, logError, isGaming: () => gaming });
 // lists or limits (pluginnet.js). The IPC handlers below only serve the
 // widgets window, where plugins actually run.
 const pluginNet = createPluginNet();
+
+// ── Plugin capabilities: broker, isolated execution context, journal ───────
+// Plugins are user-installed code that shares the widgets renderer with the
+// built-ins. Privileged actions therefore never run on a renderer's say-so:
+// the broker checks the per-plugin capability grant HERE (main), confirms
+// sensitive actions with the user, and performs the effect itself. Plugin
+// requests reach the broker only through the isolated execution context
+// (plugin-context.js), whose minimal preload is the only accepted origin of a
+// plugin-attributed "plugin:broker" call — the widgets layer merely relays.
+
+let pluginCache = []; // last plugins.list(): manifests for grant/enable checks
+
+const pluginContext = createPluginContext({ createWindow: createPluginContextWindow, log: logError });
+
+const JOURNAL_RING_MAX = 200;
+const JOURNAL_FILE_MAX = 1 << 20;
+const journalRing = [];
+
+function journalFile() {
+  return path.join(app.getPath("userData"), "plugin-actions.log");
+}
+
+/** One decision in the ring (for the settings UI) and on disk (capped). */
+function recordJournal(entry) {
+  journalRing.push(entry);
+  if (journalRing.length > JOURNAL_RING_MAX) journalRing.shift();
+  try {
+    const line = `[${new Date(entry.at).toISOString()}] ${entry.decision} ${entry.pluginId || "builtin"} ${entry.action} ${entry.summary || ""}${entry.error ? " — " + entry.error : ""}\n`;
+    const f = journalFile();
+    let size = 0;
+    try {
+      size = fs.statSync(f).size;
+    } catch {
+      size = 0;
+    }
+    if (size + line.length > JOURNAL_FILE_MAX) {
+      try {
+        fs.renameSync(f, f + ".1");
+      } catch {
+        // locked or missing: start over in place
+      }
+    }
+    fs.appendFileSync(f, line);
+  } catch {
+    // A broken journal must never block a decision.
+  }
+}
+
+const getPluginById = (id) => pluginCache.find((p) => p.id === id) || null;
+const isPluginEnabled = (id) => Boolean(settings.get().widgets[id]);
+const anyPluginEnabled = () => pluginCache.some((p) => !p.error && settings.get().widgets[p.id]);
+/** Haze's own UI windows are trusted; the widgets layer (plugins) is not. */
+const isTrustedSender = (sender) => BrowserWindow.fromWebContents(sender) !== widgetsWin;
+
+/** The isolated context lives only while a plugin is enabled; destroy revokes it. */
+function syncPluginContext() {
+  if (!anyPluginEnabled()) pluginContext.destroy();
+}
+
+/** A real, hidden, sandboxed window with the minimal broker-only preload. */
+function createPluginContextWindow() {
+  const w = new BrowserWindow({
+    show: false,
+    skipTaskbar: true,
+    focusable: false,
+    webPreferences: {
+      preload: path.join(__dirname, "..", "plugin-preload.js"),
+      contextIsolation: true,
+      sandbox: true,
+      nodeIntegration: false,
+      backgroundThrottling: true,
+    },
+  });
+  w.loadFile(path.join(RENDERER, "plugin-context", "index.html"));
+  return w;
+}
+
+/** User-facing confirmation: plugin name, action and parameters, Allow/Deny. */
+async function confirmPluginAction({ pluginName, action, summary }) {
+  const r = await dialog.showMessageBox({
+    type: "question",
+    buttons: ["Разрешить", "Запретить"],
+    defaultId: 1,
+    cancelId: 1,
+    noLink: true,
+    title: "Haze — подтверждение действия",
+    message: pluginName,
+    detail: `${summary}\n\nДействие: ${action}\n\nРазрешить плагину выполнить это действие?`,
+  });
+  return r.response === 0;
+}
+
+const broker = createBroker({
+  getSettings: () => settings.get(),
+  getPlugin: getPluginById,
+  isPluginEnabled,
+  anyPluginEnabled,
+  isTrustedSender,
+  confirm: confirmPluginAction,
+  execute: (action, params) => brokerExecute(action, params),
+  journal: recordJournal,
+});
 
 // Errors go to %APPDATA%\Haze\errors.log instead of a blocking error dialog.
 // The log is capped: past LOG_MAX it moves to errors.log.1 (one generation),
@@ -293,6 +398,10 @@ function webPrefs(role = "") {
     preload: PRELOAD,
     contextIsolation: true,
     sandbox: true,
+    // The preload reads this to pick its surface: the widgets layer (where
+    // plugin code runs) gets the reduced, broker-routed API; Haze's own UI
+    // windows keep the full raw API. See src/preload.js.
+    additionalArguments: [`--haze-role=${role || "ui"}`],
     backgroundThrottling: role !== "wallpaper" && Boolean(settings.get().lowPower),
     autoplayPolicy: "no-user-gesture-required",
   };
@@ -372,7 +481,7 @@ function createWidgets() {
     focusable: false,
     hasShadow: false,
     backgroundColor: "#00000000",
-    webPreferences: webPrefs(),
+    webPreferences: webPrefs("widgets"),
   });
   // Transparent areas pass clicks through to the desktop icons; the renderer
   // turns hit-testing back on while the pointer is over a card.
@@ -798,6 +907,7 @@ function applySettings(patch) {
   if (patch.widgets) {
     syncStatusBridge();
     syncMediaBridge();
+    syncPluginContext(); // enabling/disabling a plugin creates/revokes its context
   }
   if ("browserChrome" in patch) browserShell.sync();
   if (patch.topbar) {
@@ -1168,16 +1278,46 @@ function saveFromRenderer(patch) {
   return next;
 }
 
+/**
+ * The widgets layer hosts plugin code, so it must not reach privileged raw
+ * channels directly — those are broker-routed in the preload (src/preload.js).
+ * This guard is the main-side backstop: a raw sensitive call from the widgets
+ * window is refused and logged. Haze's own UI windows pass through.
+ */
+function rejectWidgets(e, label) {
+  if (widgetsWin && !widgetsWin.isDestroyed() && BrowserWindow.fromWebContents(e.sender) === widgetsWin) {
+    logError(label, "прямой привилегированный IPC из окна виджетов запрещён — нужен брокер");
+    return true;
+  }
+  return false;
+}
+
+/** settings:set body, shared by the raw handler and the broker executor. */
+function applySettingsPatch(patch) {
+  try {
+    checkPatch(patch);
+  } catch (e) {
+    logError("settings:set", e.message);
+    throw e;
+  }
+  return saveFromRenderer(patch);
+}
+
+/** settings:entry body, shared by the raw handler and the broker executor. */
+function applySettingsEntry(map, key, value) {
+  if (!ENTRY_MAPS.has(map) || typeof key !== "string" || !key || key.length > 200) throw new Error("settings:entry: bad key");
+  if (value !== undefined) checkPatch({ value });
+  const cur = { ...settings.get()[map] };
+  if (value === undefined || value === null || value === "") delete cur[key];
+  else cur[key] = value;
+  return saveFromRenderer({ [map]: cur });
+}
+
 function registerIpc() {
   ipcMain.handle("settings:get", () => settings.get());
-  ipcMain.handle("settings:set", (_e, patch) => {
-    try {
-      checkPatch(patch);
-    } catch (e) {
-      logError("settings:set", e.message);
-      throw e;
-    }
-    return saveFromRenderer(patch);
+  ipcMain.handle("settings:set", (e, patch) => {
+    if (rejectWidgets(e, "settings:set")) throw new Error("settings:set: используйте брокер");
+    return applySettingsPatch(patch);
   });
   /**
    * One entry of a map setting ({ layout: { [id]: pos } } …), merged into the
@@ -1185,13 +1325,9 @@ function registerIpc() {
    * drag and the settings window) then can't overwrite each other's keys
    * with a stale copy of the whole map. `value` undefined removes the entry.
    */
-  ipcMain.handle("settings:entry", (_e, map, key, value) => {
-    if (!ENTRY_MAPS.has(map) || typeof key !== "string" || !key || key.length > 200) throw new Error("settings:entry: bad key");
-    if (value !== undefined) checkPatch({ value });
-    const cur = { ...settings.get()[map] };
-    if (value === undefined || value === null || value === "") delete cur[key];
-    else cur[key] = value;
-    return saveFromRenderer({ [map]: cur });
+  ipcMain.handle("settings:entry", (e, map, key, value) => {
+    if (rejectWidgets(e, "settings:entry")) throw new Error("settings:entry: используйте брокер");
+    return applySettingsEntry(map, key, value);
   });
   ipcMain.handle("theme:get", () => themeState());
   ipcMain.handle("media:get", () => lastMedia);
@@ -1231,13 +1367,27 @@ function registerIpc() {
   });
   // Settings are reachable even with no profile widget and a hidden tray.
   globalShortcut.register("Control+Alt+H", openSettings);
-  ipcMain.on("system:lock", () => desktop.lockWorkStation());
+  ipcMain.on("system:lock", (e) => {
+    if (rejectWidgets(e, "system:lock")) return;
+    desktop.lockWorkStation();
+  });
   // `start` goes through ShellExecute, which handles Task Manager's elevation
   // (a plain spawn or openPath fails silently); an open one comes forward.
-  ipcMain.on("system:taskmgr", () => runTool("cmd", ["/c", "start", "", "taskmgr.exe"]));
-  ipcMain.on("system:power", (_e, action) => runPower(action));
+  ipcMain.on("system:taskmgr", (e) => {
+    if (rejectWidgets(e, "system:taskmgr")) return;
+    openTaskManager();
+  });
+  ipcMain.on("system:power", (e, action) => {
+    if (rejectWidgets(e, "system:power")) return;
+    runPower(action);
+  });
   registerMoreIpc();
   registerWidgetIpc();
+}
+
+/** Task Manager via ShellExecute (handles elevation); shared with the broker. */
+function openTaskManager() {
+  runTool("cmd", ["/c", "start", "", "taskmgr.exe"]);
 }
 
 function runPower(action) {
@@ -1246,45 +1396,66 @@ function runPower(action) {
   if (args) runTool("shutdown", args);
 }
 
-function registerMoreIpc() {
-  ipcMain.handle("dialog:pick", async (_e, kind) => {
-    // "Все файлы" last: the named filter is only a convenience, so a picture
-    // or video in any format (and anything kindOf() falls back to <img> for)
-    // can still be chosen — the dialog otherwise greys out everything else.
-    const anyFile = { name: "Все файлы", extensions: ["*"] };
-    const filters = {
-      wallpaper: [
-        {
-          name: "Обои",
-          extensions: ["mp4", "m4v", "webm", "mov", "mkv", "ogv", "gif", "apng", "png", "jpg", "jpeg", "jfif", "webp", "avif", "bmp", "ico", "svg", "html", "htm"],
-        },
-        anyFile,
-      ],
-      image: [
-        { name: "Изображения", extensions: ["png", "jpg", "jpeg", "jfif", "webp", "avif", "gif", "apng", "bmp", "ico", "svg"] },
-        anyFile,
-      ],
-      app: [{ name: "Приложения и ярлыки", extensions: ["exe", "lnk"] }],
-      convert: [{ name: "Изображения", extensions: ["png", "jpg", "jpeg", "webp", "avif", "gif", "bmp", "ico", "svg"] }],
-    }[kind];
-    if (kind === "folder") {
-      const r = await dialog.showOpenDialog({ properties: ["openDirectory"] });
-      if (!r.canceled) allowFile(r.filePaths[0]);
-      return r.canceled ? null : r.filePaths[0];
-    }
-    if (kind === "convert") {
-      const r = await dialog.showOpenDialog({ properties: ["openFile", "multiSelections"], filters });
-      if (r.canceled) return [];
-      r.filePaths.forEach(allowConvert);
-      r.filePaths.forEach(allowFile);
-      return r.filePaths;
-    }
-    // Apps are easiest to find as Start menu shortcuts.
-    const defaultPath =
-      kind === "app" ? path.join(process.env.ProgramData || "C:\\ProgramData", "Microsoft\\Windows\\Start Menu\\Programs") : undefined;
-    const r = await dialog.showOpenDialog(settingsWin || undefined, { properties: ["openFile"], filters, defaultPath });
+/** File/folder pick dialog body — shared by the raw handler and the broker. */
+async function pickFileDialog(kind) {
+  // "Все файлы" last: the named filter is only a convenience, so a picture
+  // or video in any format (and anything kindOf() falls back to <img> for)
+  // can still be chosen — the dialog otherwise greys out everything else.
+  const anyFile = { name: "Все файлы", extensions: ["*"] };
+  const filters = {
+    wallpaper: [
+      {
+        name: "Обои",
+        extensions: ["mp4", "m4v", "webm", "mov", "mkv", "ogv", "gif", "apng", "png", "jpg", "jpeg", "jfif", "webp", "avif", "bmp", "ico", "svg", "html", "htm"],
+      },
+      anyFile,
+    ],
+    image: [
+      { name: "Изображения", extensions: ["png", "jpg", "jpeg", "jfif", "webp", "avif", "gif", "apng", "bmp", "ico", "svg"] },
+      anyFile,
+    ],
+    app: [{ name: "Приложения и ярлыки", extensions: ["exe", "lnk"] }],
+    convert: [{ name: "Изображения", extensions: ["png", "jpg", "jpeg", "webp", "avif", "gif", "bmp", "ico", "svg"] }],
+  }[kind];
+  if (kind === "folder") {
+    const r = await dialog.showOpenDialog({ properties: ["openDirectory"] });
     if (!r.canceled) allowFile(r.filePaths[0]);
     return r.canceled ? null : r.filePaths[0];
+  }
+  if (kind === "convert") {
+    const r = await dialog.showOpenDialog({ properties: ["openFile", "multiSelections"], filters });
+    if (r.canceled) return [];
+    r.filePaths.forEach(allowConvert);
+    r.filePaths.forEach(allowFile);
+    return r.filePaths;
+  }
+  // Apps are easiest to find as Start menu shortcuts.
+  const defaultPath =
+    kind === "app" ? path.join(process.env.ProgramData || "C:\\ProgramData", "Microsoft\\Windows\\Start Menu\\Programs") : undefined;
+  const r = await dialog.showOpenDialog(settingsWin || undefined, { properties: ["openFile"], filters, defaultPath });
+  if (!r.canceled) allowFile(r.filePaths[0]);
+  return r.canceled ? null : r.filePaths[0];
+}
+
+/** Open an https link in the system browser (broker + raw handler share it). */
+function openExternalUrl(url) {
+  if (!/^https:\/\//.test(url)) return;
+  if (widgetsWin && !widgetsWin.isDestroyed()) {
+    desktop.takeFocus(widgetsWin);
+    desktop.allowAnyForeground();
+  }
+  shell.openExternal(url);
+}
+
+/** Open a Windows settings page/flyout (ms-settings:… etc.). */
+function openSystemUri(uri) {
+  if (/^ms-(settings|actioncenter|phone):[\w\-/&=]*$/.test(uri)) shell.openExternal(uri);
+}
+
+function registerMoreIpc() {
+  ipcMain.handle("dialog:pick", (e, kind) => {
+    if (rejectWidgets(e, "dialog:pick")) throw new Error("dialog:pick: используйте брокер");
+    return pickFileDialog(kind);
   });
   ipcMain.handle("capture:source", async () => {
     const sources = await desktopCapturer.getSources({ types: ["screen"], thumbnailSize: { width: 0, height: 0 } });
@@ -1326,17 +1497,14 @@ function registerMoreIpc() {
     }
     return thumbCache.url;
   });
-  ipcMain.on("open:external", (_e, url) => {
-    if (!/^https:\/\//.test(url)) return;
-    if (widgetsWin && !widgetsWin.isDestroyed()) {
-      desktop.takeFocus(widgetsWin);
-      desktop.allowAnyForeground();
-    }
-    shell.openExternal(url);
+  ipcMain.on("open:external", (e, url) => {
+    if (rejectWidgets(e, "open:external")) return;
+    openExternalUrl(url);
   });
   // Windows settings pages and flyouts, e.g. ms-settings:sound.
-  ipcMain.on("open:system", (_e, uri) => {
-    if (/^ms-(settings|actioncenter|phone):[\w\-/&=]*$/.test(uri)) shell.openExternal(uri);
+  ipcMain.on("open:system", (e, uri) => {
+    if (rejectWidgets(e, "open:system")) return;
+    openSystemUri(uri);
   });
 
   // Wallpaper Engine
@@ -1646,18 +1814,107 @@ function pushLauncherStates() {
   widgetsWin.webContents.send("launcher:states", states);
 }
 
+// ── Shared action bodies (raw handlers + broker executor) ──────────────────
+
+function activateLauncherEntry(id, index) {
+  const app = launcherEntry(id, index);
+  if (app) activateEntry(app);
+  setTimeout(pushLauncherStates, 300);
+}
+
+function removeLauncherEntry(id, index) {
+  const app = launcherEntry(id, index);
+  if (!app) return;
+  closeEntry(app);
+  const l = settings.get().launchers[id];
+  applySettings({ launchers: { ...settings.get().launchers, [id]: { ...l, apps: (l.apps || []).filter((_, i) => i !== index) } } });
+}
+
+function setPowerTimer(action, minutes) {
+  const m = Number(minutes);
+  if (Number.isFinite(m) && m > 0 && m <= 7 * 24 * 60) clockwork.setPowerTimer(action, m);
+}
+
+function showNotification(n) {
+  if (!isPlainObject(n) || settings.get().dnd) return;
+  const title = String(n.title || "Haze").slice(0, 200);
+  const body = String(n.body || "").slice(0, 1000);
+  new Notification({ title, body }).show();
+}
+
+function launchAppPath(p) {
+  if (launchablePaths().has(p)) shell.openPath(p);
+}
+
+function revealAppPath(p) {
+  if (launchablePaths().has(p)) shell.showItemInFolder(p);
+}
+
+function openBrowserUrl(url) {
+  if (/^https?:\/\//i.test(url)) openBrowser(url);
+}
+
+/**
+ * Perform a brokered action in the MAIN process. This is the only place a
+ * plugin's privileged request takes effect; the broker has already checked the
+ * capability grant and (for sensitive actions) the user's confirmation. Each
+ * branch reuses the same logic the raw IPC handlers use — no parallel system.
+ */
+async function brokerExecute(action, params) {
+  const p = params || {};
+  switch (action) {
+    case "plugin:request":
+      return pluginNet.perform(validateNetRequest(p));
+    case "plugin:fetch":
+      if (typeof p.url !== "string" || !p.url) throw new Error("plugin:fetch: url должен быть непустой строкой");
+      return fetchText(pluginNet.perform, p.url);
+    case "dialog:pick":
+      return pickFileDialog(p.kind);
+    case "app:launch":
+      return launchAppPath(p.path);
+    case "app:reveal":
+      return revealAppPath(p.path);
+    case "launcher:activate":
+      return activateLauncherEntry(p.id, p.index);
+    case "launcher:remove":
+      return removeLauncherEntry(p.id, p.index);
+    case "system:lock":
+      return desktop.lockWorkStation();
+    case "system:taskmgr":
+      return openTaskManager();
+    case "system:power":
+      return runPower(p.action);
+    case "power:set":
+      return setPowerTimer(p.action, p.minutes);
+    case "power:cancel":
+      return clockwork.cancelPowerTimer();
+    case "alarm:snooze":
+      return typeof p.id === "string" && clockwork.snooze(p.id);
+    case "open:system":
+      return openSystemUri(p.uri);
+    case "open:external":
+      return openExternalUrl(p.url);
+    case "browser:open":
+      return openBrowserUrl(p.url);
+    case "notify":
+      return showNotification(p);
+    case "settings:set":
+      return applySettingsPatch(p.patch);
+    case "settings:entry":
+      return applySettingsEntry(p.map, p.key, p.value);
+    default:
+      throw new Error(`неизвестное действие «${action}»`);
+  }
+}
+
 function registerWidgetIpc() {
-  ipcMain.on("launcher:activate", (_e, id, index) => {
-    const app = launcherEntry(id, index);
-    if (app) activateEntry(app);
-    setTimeout(pushLauncherStates, 300);
+  ipcMain.on("launcher:activate", (e, id, index) => {
+    if (rejectWidgets(e, "launcher:activate")) return;
+    activateLauncherEntry(id, index);
   });
-  ipcMain.on("launcher:remove", (_e, id, index) => {
-    const app = launcherEntry(id, index);
-    if (!app) return;
-    closeEntry(app);
-    const l = settings.get().launchers[id];
-    applySettings({ launchers: { ...settings.get().launchers, [id]: { ...l, apps: (l.apps || []).filter((_, i) => i !== index) } } });
+  ipcMain.on("launcher:remove", (e, id, index) => {
+    if (rejectWidgets(e, "launcher:remove")) return;
+    removeLauncherEntry(id, index);
   });
   ipcMain.handle("launcher:states", () => {
     lastLauncherStates = "";
@@ -1673,21 +1930,66 @@ function registerWidgetIpc() {
   ipcMain.handle("plugins:list", () => plugins.list());
   ipcMain.handle("plugins:rescan", () => {
     const list = plugins.list();
+    pluginCache = list;
+    syncPluginContext();
     broadcast("plugins", list);
     return list;
   });
   ipcMain.handle("plugins:open", () => shell.openPath(plugins.userRoot()));
-  // Plugin network: universal HTTP bridge, widgets window only.
+  // Plugin network: universal HTTP bridge. The widgets layer reaches it through
+  // the broker/relay (so the network grant is enforced); a raw call is only
+  // honoured while no plugin is enabled (backward compat, no plugin code present).
   ipcMain.handle("plugin:request", (e, input) => {
     if (BrowserWindow.fromWebContents(e.sender) !== widgetsWin) throw new Error("plugin:request: сеть доступна только окну виджетов");
+    if (anyPluginEnabled()) throw new Error("plugin:request: используйте ctx.plugin.request (брокер)");
     return pluginNet.perform(validateNetRequest(input));
   });
   // Compat: the old ctx.plugin.fetch(url) — plain GET returning { body, cached, at }.
   ipcMain.handle("plugin:fetch", (e, id, url) => {
     if (BrowserWindow.fromWebContents(e.sender) !== widgetsWin) throw new Error("plugin:fetch: сеть доступна только окну виджетов");
+    if (anyPluginEnabled()) throw new Error("plugin:fetch: используйте ctx.plugin.fetch (брокер)");
     if (typeof url !== "string" || !url) throw new Error("plugin:fetch: url должен быть непустой строкой");
     return fetchText(pluginNet.perform, url);
   });
+  // ── Plugin capability broker + isolated execution context ────────────────
+  // The widgets layer relays a plugin action here; main forwards it to the
+  // isolated context, whose minimal preload calls "plugin:broker" back. Only
+  // that context may originate a plugin-attributed broker call.
+  ipcMain.handle("plugin:relay", (e, req) => {
+    if (BrowserWindow.fromWebContents(e.sender) !== widgetsWin) throw new Error("plugin:relay: только окно виджетов");
+    if (!req || typeof req !== "object" || typeof req.action !== "string") throw new Error("plugin:relay: неверный запрос");
+    return pluginContext.run({ pluginId: req.pluginId, action: req.action, params: req.params });
+  });
+  ipcMain.on("plugin:done", (e, reply) => {
+    const wc = pluginContext.webContents();
+    if (!wc || e.sender !== wc) return; // only the isolated context may answer
+    pluginContext.resolve(reply);
+  });
+  ipcMain.handle("plugin:broker", (e, req) => {
+    const wc = pluginContext.webContents();
+    const fromContext = Boolean(wc && e.sender === wc);
+    const hasPluginId = Boolean(req && req.pluginId);
+    // A plugin-attributed call must come from the isolated context — the
+    // widgets renderer cannot forge it. Builtin calls (no pluginId) come from
+    // the widgets preload or Haze's trusted UI windows.
+    if (!brokerSenderAllowed(fromContext, hasPluginId)) {
+      logError("plugin:broker", "действие плагина не из изолированного контекста — отклонено");
+      throw new Error("plugin:broker: действия плагина принимаются только из изолированного контекста");
+    }
+    return broker.handle(req, e.sender);
+  });
+  // Capability metadata, grants and the journal (settings page).
+  ipcMain.handle("plugin:capabilities", () => CAPABILITIES);
+  ipcMain.handle("plugin:permissions:get", () => settings.get().pluginPermissions);
+  ipcMain.handle("plugin:permissions:set", (e, id, grants) => {
+    if (rejectWidgets(e, "plugin:permissions:set")) throw new Error("plugin:permissions:set: только окно настроек");
+    if (typeof id !== "string" || !id || !getPluginById(id)) throw new Error("plugin:permissions:set: неизвестный плагин");
+    const clean = normalizeGrants(grants);
+    const next = applySettings({ pluginPermissions: { ...settings.get().pluginPermissions, [id]: clean } });
+    syncPluginContext(); // a revocation takes effect at once
+    return next.pluginPermissions;
+  });
+  ipcMain.handle("plugin:journal", () => journalRing.slice().reverse());
   ipcMain.on("app:cmd", (e, cmd) => {
     if (BrowserWindow.fromWebContents(e.sender) !== settingsWin) return;
     if (cmd === "relaunch") {
@@ -1742,17 +2044,21 @@ function registerWidgetIpc() {
     return { kind: "image", url: "" };
   });
   ipcMain.on("panel:open", () => widgetsWin && !widgetsWin.isDestroyed() && widgetsWin.webContents.send("panel:open"));
-  ipcMain.on("alarm:snooze", (_e, id) => typeof id === "string" && clockwork.snooze(id));
-  ipcMain.on("power:set", (_e, action, minutes) => {
-    const m = Number(minutes);
-    if (Number.isFinite(m) && m > 0 && m <= 7 * 24 * 60) clockwork.setPowerTimer(action, m);
+  ipcMain.on("alarm:snooze", (e, id) => {
+    if (rejectWidgets(e, "alarm:snooze")) return;
+    if (typeof id === "string") clockwork.snooze(id);
   });
-  ipcMain.on("power:cancel", () => clockwork.cancelPowerTimer());
-  ipcMain.on("notify", (_e, n) => {
-    if (!isPlainObject(n) || settings.get().dnd) return;
-    const title = String(n.title || "Haze").slice(0, 200);
-    const body = String(n.body || "").slice(0, 1000);
-    new Notification({ title, body }).show();
+  ipcMain.on("power:set", (e, action, minutes) => {
+    if (rejectWidgets(e, "power:set")) return;
+    setPowerTimer(action, minutes);
+  });
+  ipcMain.on("power:cancel", (e) => {
+    if (rejectWidgets(e, "power:cancel")) return;
+    clockwork.cancelPowerTimer();
+  });
+  ipcMain.on("notify", (e, n) => {
+    if (rejectWidgets(e, "notify")) return;
+    showNotification(n);
   });
 
   // A single picture works as well as a folder of them.
@@ -1800,14 +2106,17 @@ function registerWidgetIpc() {
     }
     return iconFor(String(p));
   });
-  ipcMain.on("app:launch", (_e, p) => {
-    if (launchablePaths().has(p)) shell.openPath(p);
+  ipcMain.on("app:launch", (e, p) => {
+    if (rejectWidgets(e, "app:launch")) return;
+    launchAppPath(p);
   });
-  ipcMain.on("app:reveal", (_e, p) => {
-    if (launchablePaths().has(p)) shell.showItemInFolder(p);
+  ipcMain.on("app:reveal", (e, p) => {
+    if (rejectWidgets(e, "app:reveal")) return;
+    revealAppPath(p);
   });
-  ipcMain.on("browser:open", (_e, url) => {
-    if (/^https?:\/\//i.test(url)) openBrowser(url);
+  ipcMain.on("browser:open", (e, url) => {
+    if (rejectWidgets(e, "browser:open")) return;
+    openBrowserUrl(url);
   });
 
   // Native context menu; resolves with the chosen item's id (or null). The
@@ -1995,7 +2304,8 @@ function start() {
   migrateUserData();
   const fresh = settings.isFirstRun();
   plugins.ensureGuide();
-  settings.attachPlugins(plugins.list()); // DEFAULTS learn about plugins before load()
+  pluginCache = plugins.list();
+  settings.attachPlugins(pluginCache); // DEFAULTS learn about plugins before load()
   settings.load();
   initWindowsStateStore();
   if (process.argv.includes("--restore")) {
@@ -2010,7 +2320,11 @@ function start() {
   updater.start();
   // A plugin dropped into the folder (or edited in place) reaches the
   // windows by itself: settings redraw the lists, widgets remount it.
-  plugins.watch(() => broadcast("plugins", plugins.list()));
+  plugins.watch(() => {
+    pluginCache = plugins.list();
+    syncPluginContext();
+    broadcast("plugins", pluginCache);
+  });
   findAvatar();
   const s = settings.get();
   // Top bar before the widgets: it shrinks the work area they're laid out in.
@@ -2100,6 +2414,7 @@ app.on("before-quit", () => {
   step("window watch", () => stopWindowWatch && stopWindowWatch());
   step("media", () => media && media.stop());
   step("status", () => status && status.stop());
+  step("plugin context", () => pluginContext.destroy());
   // In Wallpaper Engine mode the desktop is WE's; leave it alone.
   step("widgets", () => {
     if (glassWin && !glassWin.isDestroyed() && widgetsWin && !widgetsWin.isDestroyed()) desktop.pinToDesktop(widgetsWin);

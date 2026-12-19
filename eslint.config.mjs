@@ -9,7 +9,7 @@ export default [
   { ignores: ["dist/**", "node_modules/**", ".backup/**", ".playwright-cli/**"] },
   js.configs.recommended,
   {
-    files: ["src/main/**/*.js", "src/preload.js", "test/**/*.js"],
+    files: ["src/main/**/*.js", "src/preload.js", "src/plugin-preload.js", "test/**/*.js"],
     languageOptions: { sourceType: "commonjs", ecmaVersion: 2025, globals: { ...globals.node } },
   },
   {
