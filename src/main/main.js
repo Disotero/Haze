@@ -393,6 +393,25 @@ function createWidgets() {
     widgetsWin.setFocusable(false);
     pinLayers();
   });
+  // A plugin stuck in a sync loop freezes the whole widgets layer: the page
+  // stops responding, hit-testing stops updating and the desktop can stay
+  // click-through (or its opposite) until Haze is restarted. 'unresponsive'
+  // comes from the OS when the renderer stops pumping messages; give it a
+  // graceful window, then restart the layer. Main stays responsive throughout.
+  const WIDGETS_RESCUE_MS = 12000;
+  widgetsWin.on("unresponsive", () => {
+    logError("widgets", "слой виджетов не отвечает (возможно, плагин завис в синхронном коде)");
+    const rescue = setTimeout(() => {
+      if (widgetsWin !== win || win.isDestroyed()) return;
+      logError("widgets", "слой не ожил — перезапускаю окно виджетов");
+      const wc = win.webContents;
+      wc.once("render-process-gone", () => {
+        if (!wc.isDestroyed()) wc.reload();
+      });
+      wc.forcefullyCrash();
+    }, WIDGETS_RESCUE_MS);
+    win.once("responsive", () => clearTimeout(rescue));
+  });
 }
 
 let widgetsBootAt = 0;
@@ -1738,7 +1757,17 @@ function registerWidgetIpc() {
 
   // A single picture works as well as a folder of them.
   ipcMain.handle("photos:list", () => listImages(settings.get().photoFolder));
-  ipcMain.handle("images:list", (_e, p) => listImages(p));
+  // The path comes from a renderer, so it goes through the same allow-list as
+  // file:url: settings paths (wallpaper folder, profile banner…) and folders
+  // the user picked this session. An open version would let any renderer
+  // enumerate the pictures of any directory on disk.
+  ipcMain.handle("images:list", (_e, p) => {
+    if (!canFileUrl(p)) {
+      logError("images:list", "path not allowed: " + (typeof p === "string" ? p.slice(0, 120) : typeof p));
+      return [];
+    }
+    return listImages(p);
+  });
 
   // Inputs in widgets need keyboard focus; see createWidgets().
   ipcMain.on("widgets:focus", () => {

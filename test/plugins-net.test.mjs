@@ -52,17 +52,23 @@ test("validateRequest accepts http, ws stays a browser concern, huge timeout is 
   assert.strictEqual(validateRequest({ url: "http://api.example.com" }).url, "http://api.example.com/");
   const capped = validateRequest({ url: "https://api.example.com", timeout: 99999999 });
   assert.strictEqual(capped.timeout, 600000);
-  assert.strictEqual(validateRequest({ url: "https://api.example.com" }).timeout, null);
+  // A plugin that forgets the timeout still gets one: a hung host must never
+  // leave a request pending forever inside the main process.
+  assert.strictEqual(validateRequest({ url: "https://api.example.com" }).timeout, 60000);
   assert.ok(REQUEST_METHODS.has("PATCH") && !REQUEST_METHODS.has("CONNECT"));
+});
+
+test("validateRequest keeps an explicit long-polling timeout below the cap", () => {
+  assert.strictEqual(validateRequest({ url: "https://api.example.com", timeout: 5 * 60 * 1000 }).timeout, 300000);
 });
 
 // ── perform: methods, headers, bodies ──────────────────────────────────────
 
-test("GET by default, no body sent, no signal without timeout", async () => {
+test("GET by default, no body sent; the default timeout arms an abort signal", async () => {
   const out = await net.perform(validateRequest({ url: "https://api.example.com/x" }));
   assert.strictEqual(net.last.init.method, "GET");
   assert.strictEqual("body" in net.last.init, false);
-  assert.strictEqual("signal" in net.last.init, false);
+  assert.ok("signal" in net.last.init); // the 60 s default deadline
   assert.strictEqual(out.status, 200);
   assert.strictEqual(out.ok, true);
   assert.strictEqual(new TextDecoder().decode(out.buffer), "ok");
@@ -144,6 +150,11 @@ test("timeout rejects even when net ignores abort signals", async () => {
   assert.ok(Date.now() - started < 5000, "the deadline is enforced, not silently ignored");
 });
 
+test("the default timeout fires when a plugin forgot to pass one", async () => {
+  const b = bridge(() => new Promise(() => {})); // blackholed host
+  await assert.rejects(b.perform(validateRequest({ url: "https://10.255.255.1/hang" })), /таймаут 60000/);
+});
+
 test("timeout reads as таймаут even when net rejects with AbortError", async () => {
   const b = bridge((url, init) => new Promise((_, reject) => {
     init.signal.addEventListener("abort", () => reject(Object.assign(new Error("This operation was aborted"), { name: "AbortError" })));
@@ -159,6 +170,39 @@ test("no forced caching: two identical calls hit net twice", async () => {
   assert.strictEqual(calls, 2);
   assert.strictEqual(new TextDecoder().decode(first.buffer), "n-1");
   assert.strictEqual(new TextDecoder().decode(second.buffer), "n-2");
+});
+
+test("oversized responses are refused instead of being buffered in main", async () => {
+  const huge = new Uint8Array(20 * 1024 * 1024 + 1);
+  const b = bridge(async () => res(huge));
+  await assert.rejects(
+    b.perform(validateRequest({ url: "https://api.example.com/huge" })),
+    /ответ больше 20 МБ/,
+  );
+});
+
+test("the bridge caps concurrent in-flight requests", async () => {
+  const gates = [];
+  let calls = 0;
+  // The first eight calls hang until a gate opens; later calls answer at once.
+  const b = bridge(() => {
+    calls++;
+    return calls <= 8
+      ? new Promise((resolve) => gates.push(() => resolve(res("ok"))))
+      : Promise.resolve(res("ok"));
+  });
+  const reqs = Array.from({ length: 8 }, (_, i) => b.perform(validateRequest({ url: `https://api.example.com/slow-${i}`, timeout: 5000 })));
+  // The 9th must be refused while the first eight are still in flight.
+  await assert.rejects(
+    b.perform(validateRequest({ url: "https://api.example.com/one-too-many" })),
+    /слишком много одновременных запросов/,
+  );
+  gates.forEach((open) => open());
+  const outs = await Promise.all(reqs);
+  assert.ok(outs.every((o) => o.ok));
+  // And once they settle, the bridge accepts work again.
+  const after = await b.perform(validateRequest({ url: "https://api.example.com/again" }));
+  assert.strictEqual(after.ok, true);
 });
 
 test("compat fetchText: plain GET text with the old result shape", async () => {
