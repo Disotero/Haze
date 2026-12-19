@@ -5,6 +5,7 @@
 // declaration of its settings rows live here, never hardcoded in Haze.
 
 const ID_RE = /^[a-z][a-z0-9-]{1,32}$/;
+const { validatePermissions } = require("./plugin-capabilities");
 // Only a bare file name inside the plugin's folder: no paths, no URLs, no
 // traversal — the entry and style are resolved against the plugin dir alone.
 const ENTRY_RE = /^[\w.-]{1,64}\.js$/;
@@ -48,7 +49,11 @@ function validateManifest(text) {
   if (m.settings != null && !Array.isArray(m.settings)) return { error: "settings: массив описаний строк" };
   if (m.haze != null && !/^(>=|<=)?\s*[\d.]+$/.test(String(m.haze))) return { error: 'haze: диапазон версий, например ">=0.2"' };
   if (m.icon != null && typeof m.icon !== "string") return { error: "icon: строка-символ для списка настроек" };
-  return { value: { ...m, entry: m.entry || "main.js" } };
+  // Optional capability declaration: only REQUESTS capabilities (the user
+  // grants them in settings). Malformed or unknown names are rejected.
+  const perms = validatePermissions(m.permissions);
+  if (perms.error) return { error: perms.error };
+  return { value: { ...m, entry: m.entry || "main.js", permissions: perms.value } };
 }
 
 module.exports = { validateManifest, satisfies, parseVersion, cmpVersion, ID_RE };
