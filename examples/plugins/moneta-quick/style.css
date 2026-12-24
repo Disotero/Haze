@@ -1,16 +1,28 @@
 /*
  * Moneta Quick — native Haze widget styling.
  * Inherits palette, theme, font and glass appearance from Haze.
- * Tokens only: no palette-specific colors. Scoped to this plugin.
- * Карточка фиксированной высоты: список категорий открывается поверх
- * нижних полей, соседние виджеты никогда не сдвигаются.
+ * Neutral surfaces (theme-keyed), accent only for icon/status. Scoped to plugin.
+ * Карточка по содержимому; список категорий открывается поверх нижних полей
+ * и не меняет высоту карточки — соседние виджеты не сдвигаются.
  */
 
 .w-moneta-quick {
   width: 262px;
   min-width: 0;
-  --w-control: var(--glass-strong);
-  --w-control-hover: var(--track);
+  /* Нейтральные поверхности вместо палитровых заливок: один слой стекла
+     (карточка), контролы — лёгкий нейтральный tint, список категорий — плотный
+     нейтрал со своим blur. Акцент — только иконка/статус, не заливки. */
+  --w-control: rgba(20, 20, 24, 0.06);
+  --w-control-hover: rgba(20, 20, 24, 0.11);
+  --w-solid: rgba(250, 250, 252, 0.94);
+  --w-card: rgba(255, 255, 255, 0.6);
+}
+
+:root[data-theme="dark"] .w-moneta-quick {
+  --w-control: rgba(255, 255, 255, 0.07);
+  --w-control-hover: rgba(255, 255, 255, 0.13);
+  --w-solid: rgba(22, 22, 27, 0.92);
+  --w-card: rgba(16, 18, 27, 0.55);
 }
 
 :root[data-glass="tiles"] .w-moneta-quick {
@@ -24,17 +36,23 @@
   gap: 8px;
   width: 100%;
   min-width: 0;
-  height: 310px;
+  /* Высота по содержимому: без зарезервированного пустого места снизу.
+     Список категорий открывается поверх полей и не меняет высоту карточки. */
   padding: 14px 14px 12px;
   color: var(--ink);
+  /* Нейтральный tint (прозрачность как у ядра); border/radius/shadow и blur —
+     Haze. В clear/tiles режимах правило ядра сильнее и сохраняет свой вид. */
+  background: var(--w-card);
+  /* Список категорий — оверлей поверх полей и за пределами карточки: ядро
+     режет .glass (overflow:hidden + contain:paint), снимаем обрезку, чтобы
+     список не обрезался контентной высотой карточки. */
+  overflow: visible;
+  contain: layout;
 }
 
-/* Прозрачный режим ядра оставляет от стекла 6% — карточке с формами нужна
-   своя плотная подложка, иначе текст и поля тонут на светлом фоне. */
-:root[data-glass="clear"] .w-moneta-quick .glass {
-  background: color-mix(in srgb, var(--glass-strong) 90%, transparent);
-  backdrop-filter: blur(16px);
-  -webkit-backdrop-filter: blur(16px);
+/* Пока список открыт, поднимаем весь виджет над соседями. */
+.w-moneta-quick.mq-pop-open {
+  z-index: 30;
 }
 
 .w-moneta-quick .mq-svg {
@@ -80,13 +98,13 @@
   height: 14px;
 }
 
-/* ── Тип операции: сегмент на --track ── */
+/* ── Тип операции: сегмент на нейтральном --w-control ── */
 .w-moneta-quick .mq-types {
   display: flex;
   gap: 3px;
   padding: 3px;
   border-radius: 999px;
-  background: var(--track);
+  background: var(--w-control);
 }
 .w-moneta-quick .mq-type {
   display: inline-flex;
@@ -120,9 +138,11 @@
   transform: scale(0.98);
 }
 .w-moneta-quick .mq-type.on {
-  background: var(--w-control);
+  background: var(--w-control-hover);
   color: var(--ink);
-  box-shadow: 0 3px 10px -6px var(--shadow), inset 0 0 0 1px var(--glass-edge);
+  /* Структурный признак выбора (кольцо), а не «просто светлее tint». */
+  box-shadow: 0 3px 10px -6px var(--shadow), inset 0 0 0 1px var(--glass-edge),
+    inset 0 0 0 1px color-mix(in srgb, var(--ink) 28%, transparent);
 }
 
 /* ── Сумма ── */
@@ -130,7 +150,7 @@
   box-sizing: border-box;
   width: 100%;
   min-width: 0;
-  height: 53px;
+  height: 46px;
   padding: 0 13px;
   border: 0;
   border-radius: 13px;
@@ -151,7 +171,7 @@
   opacity: 0.8;
 }
 .w-moneta-quick .mq-amount:focus {
-  box-shadow: inset 0 0 0 2px var(--accent);
+  box-shadow: inset 0 0 0 2px var(--ink);
 }
 
 /* ── Поля с иконкой: категория и комментарий ── */
@@ -168,7 +188,7 @@
   transition: box-shadow 0.18s var(--ease);
 }
 .w-moneta-quick .mq-field:focus-within {
-  box-shadow: inset 0 0 0 2px var(--accent);
+  box-shadow: inset 0 0 0 2px var(--ink);
 }
 .w-moneta-quick .mq-field.err {
   box-shadow: inset 0 0 0 1px var(--accent-2);
@@ -232,6 +252,12 @@
   transform: rotate(180deg);
 }
 
+/* Мало места снизу — список раскрывается вверх, над полем категории. */
+.w-moneta-quick.mq-up .mq-catlist {
+  top: auto;
+  bottom: calc(100% + 5px);
+}
+
 /* Список категорий: поверх нижних полей, не сдвигая карточку. */
 .w-moneta-quick .mq-catlist {
   position: absolute;
@@ -244,7 +270,11 @@
   scrollbar-width: thin;
   padding: 4px;
   border-radius: 12px;
-  background: var(--glass-strong);
+  /* Плотный нейтрал + свой blur: список лежит поверх полей, общий фон ядра
+     его не размывает. */
+  background: var(--w-solid);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
   box-shadow: 0 12px 30px -10px var(--shadow), inset 0 0 0 1px var(--glass-edge);
 }
 .w-moneta-quick .mq-catitem {
@@ -266,7 +296,8 @@
   background: var(--w-control-hover);
 }
 .w-moneta-quick .mq-catitem.on {
-  background: color-mix(in srgb, var(--accent) 16%, var(--w-control));
+  background: var(--w-control-hover);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ink) 28%, transparent);
 }
 
 /* ── Кнопка записи ── */
@@ -280,9 +311,11 @@
   padding: 7px 12px;
   border: 0;
   border-radius: 999px;
-  background: color-mix(in srgb, var(--accent) 12%, var(--w-control));
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 30%, var(--glass-edge));
-  color: var(--ink);
+  /* Solid-кнопка действия: край читается на стекле, нейтральная (ink-фон +
+     контрастный текст), без палитровой заливки. */
+  background: var(--ink);
+  box-shadow: 0 6px 16px -8px var(--shadow);
+  color: var(--wp-4);
   font-family: var(--font-display);
   font-size: 12.5px;
   font-weight: 800;
@@ -295,8 +328,8 @@
   height: 14px;
 }
 .w-moneta-quick .mq-add:hover {
-  background: color-mix(in srgb, var(--accent) 20%, var(--w-control));
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 46%, var(--glass-edge));
+  background: color-mix(in srgb, var(--ink) 88%, var(--wp-4));
+  box-shadow: 0 8px 20px -8px var(--shadow);
 }
 .w-moneta-quick .mq-add:active {
   transform: scale(0.985);
@@ -328,7 +361,7 @@
 }
 
 .w-moneta-quick :focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--ink);
   outline-offset: 2px;
 }
 

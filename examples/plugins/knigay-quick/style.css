@@ -1,17 +1,28 @@
 /*
  * KnigaY Quick — native Haze widget styling.
  * Inherits palette, light/dark theme, font and glass appearance from Haze.
- * Uses: --glass, --glass-strong, --glass-edge, --ink, --ink-soft,
- * --accent, --accent-2, --track, --shadow, --radius,
- * --font-display, --font-body, --ease.
- * No palette-specific colors. All selectors are scoped to this plugin.
+ * Neutral theme-keyed surfaces (--w-control/--w-solid/--w-card); core tokens
+ * --ink/--ink-soft/--glass-edge/--shadow/--radius/--ease for text and edges.
+ * Accent only for the app icon and status, never for fills. Scoped to plugin.
  */
 
 .w-knigay-quick {
   width: 300px;
   min-width: 0;
-  --w-control: var(--glass-strong);
-  --w-control-hover: var(--track);
+  /* Нейтральные поверхности вместо палитровых заливок: один слой стекла
+     (карточка), контролы — лёгкий нейтральный tint, оверлеи — плотный нейтрал
+     со своим blur. Акцент — только иконка/статус, не заливки. */
+  --w-control: rgba(20, 20, 24, 0.06);
+  --w-control-hover: rgba(20, 20, 24, 0.11);
+  --w-solid: rgba(250, 250, 252, 0.94);
+  --w-card: rgba(255, 255, 255, 0.6);
+}
+
+:root[data-theme="dark"] .w-knigay-quick {
+  --w-control: rgba(255, 255, 255, 0.07);
+  --w-control-hover: rgba(255, 255, 255, 0.13);
+  --w-solid: rgba(22, 22, 27, 0.92);
+  --w-card: rgba(16, 18, 27, 0.55);
 }
 
 :root[data-glass="tiles"] .w-knigay-quick {
@@ -27,7 +38,9 @@
   min-width: 0;
   padding: 15px 16px 13px;
   color: var(--ink);
-  /* Card background, border, radius, shadow and blur stay Haze-owned. */
+  /* Нейтральный tint карточки (прозрачность как у ядра); border/radius/shadow
+     и blur — Haze. В clear/tiles режимах правило ядра сильнее и сохраняет свой вид. */
+  background: var(--w-card);
   /* Высота по содержимому: результаты живут во всплывающей панели (.kq-pop),
      а не в зарезервированном пустом месте внутри карточки. */
 }
@@ -113,7 +126,7 @@
   padding: 4px 10px;
   border: 0;
   border-radius: 999px;
-  background: var(--track);
+  background: var(--w-control);
   color: var(--ink-soft);
   font: inherit;
   font-size: 11.5px;
@@ -139,9 +152,11 @@
 }
 
 .w-knigay-quick .kq-type.on {
-  background: var(--w-control);
+  background: var(--w-control-hover);
   color: var(--ink);
-  box-shadow: 0 3px 10px -6px var(--shadow), inset 0 0 0 1px var(--glass-edge);
+  /* Структурный признак выбора (кольцо), а не «просто светлее tint». */
+  box-shadow: 0 3px 10px -6px var(--shadow), inset 0 0 0 1px var(--glass-edge),
+    inset 0 0 0 1px color-mix(in srgb, var(--ink) 28%, transparent);
 }
 
 .w-knigay-quick .kq-query {
@@ -168,7 +183,7 @@
 }
 
 .w-knigay-quick .kq-query:focus {
-  box-shadow: inset 0 0 0 2px var(--accent);
+  box-shadow: inset 0 0 0 2px var(--ink);
 }
 
 /* Всплывающая панель результатов: поверх соседей и вне раскладки — обёртка
@@ -198,7 +213,7 @@
 .w-knigay-quick .kq-pop-glass {
   gap: 0;
   padding: 8px;
-  background: color-mix(in srgb, var(--glass-strong) 90%, transparent);
+  background: var(--w-solid);
   backdrop-filter: blur(18px);
   -webkit-backdrop-filter: blur(18px);
 }
@@ -247,7 +262,7 @@
   height: 49px;
   border-radius: 7px;
   object-fit: cover;
-  background: var(--track);
+  background: var(--w-control);
   box-shadow: 0 2px 7px -4px var(--shadow);
 }
 
@@ -332,7 +347,7 @@
 }
 
 .w-knigay-quick :focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--ink);
   outline-offset: 2px;
 }
 

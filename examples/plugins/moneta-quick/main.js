@@ -64,6 +64,13 @@ export default function monetaQuick(ctx) {
     return categories.filter((c) => c.type === type);
   }
 
+  // Список — оверлей вне раскладки; у нижнего края экрана раскрывается вверх.
+  function placeCat() {
+    const r = catFieldEl.getBoundingClientRect();
+    const up = r.bottom + 5 + catListEl.offsetHeight > innerHeight - 8;
+    root.classList.toggle("mq-up", up);
+  }
+
   function paintCategoryField() {
     const list = currentCatList();
     const saved = Number(ctx.plugin.cfg[`category_${type}`]);
@@ -73,9 +80,13 @@ export default function monetaQuick(ctx) {
     catListEl.innerHTML = list
       .map((c) => `<button class="mq-catitem ${c.id === catId ? "on" : ""}" data-id="${c.id}" type="button">${esc(c.name)}</button>`)
       .join("");
-    catListEl.hidden = !catOpen || !list.length;
-    catFieldEl.classList.toggle("open", catOpen && list.length > 0);
+    const open = catOpen && list.length > 0;
+    catListEl.hidden = !open;
+    catFieldEl.classList.toggle("open", open);
     catFieldEl.classList.toggle("err", Boolean(catError));
+    root.classList.toggle("mq-pop-open", open);
+    if (open) placeCat();
+    else root.classList.remove("mq-up");
   }
 
   function closeCatList() {
@@ -83,6 +94,7 @@ export default function monetaQuick(ctx) {
     catOpen = false;
     catFieldEl.classList.remove("open");
     catListEl.hidden = true;
+    root.classList.remove("mq-pop-open", "mq-up");
   }
 
   function status(text, cls = "") {
