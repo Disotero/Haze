@@ -1,14 +1,13 @@
 /*
  * Moneta Quick — native Haze widget styling.
- * Inherits palette, light/dark theme, font and glass appearance from Haze.
- * Uses: --glass, --glass-strong, --glass-edge, --ink, --ink-soft,
- * --accent, --accent-2, --track, --shadow, --radius,
- * --font-display, --font-body, --ease.
- * No palette-specific colors. All selectors are scoped to this plugin.
+ * Inherits palette, theme, font and glass appearance from Haze.
+ * Tokens only: no palette-specific colors. Scoped to this plugin.
+ * Карточка фиксированной высоты: список категорий открывается поверх
+ * нижних полей, соседние виджеты никогда не сдвигаются.
  */
 
 .w-moneta-quick {
-  width: 260px;
+  width: 262px;
   min-width: 0;
   --w-control: var(--glass-strong);
   --w-control-hover: var(--track);
@@ -25,27 +24,63 @@
   gap: 8px;
   width: 100%;
   min-width: 0;
-  padding: 15px 14px 13px;
+  height: 310px;
+  padding: 14px 14px 12px;
   color: var(--ink);
-  /* Card background, border, radius, shadow and blur stay Haze-owned. */
 }
 
+/* Прозрачный режим ядра оставляет от стекла 6% — карточке с формами нужна
+   своя плотная подложка, иначе текст и поля тонут на светлом фоне. */
+:root[data-glass="clear"] .w-moneta-quick .glass {
+  background: color-mix(in srgb, var(--glass-strong) 90%, transparent);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+}
+
+.w-moneta-quick .mq-svg {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+/* ── Шапка: иконка приложения, имя, шеврон ── */
 .w-moneta-quick .mq-head {
   display: flex;
   align-items: center;
-  min-height: 17px;
+  gap: 9px;
+  min-height: 26px;
 }
-
+.w-moneta-quick .mq-appicon {
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 9px;
+  background: color-mix(in srgb, var(--accent) 17%, transparent);
+  color: var(--accent);
+}
+.w-moneta-quick .mq-appicon svg {
+  width: 15px;
+  height: 15px;
+}
 .w-moneta-quick .mq-title {
-  color: var(--ink);
   font-family: var(--font-display);
-  font-size: 12px;
+  font-size: 13px;
   font-weight: 800;
-  line-height: 1;
-  letter-spacing: .14em;
-  text-transform: uppercase;
+  color: var(--ink);
+}
+.w-moneta-quick .mq-chev {
+  margin-left: auto;
+  color: var(--ink-soft);
+}
+.w-moneta-quick .mq-chev svg {
+  width: 14px;
+  height: 14px;
 }
 
+/* ── Тип операции: сегмент на --track ── */
 .w-moneta-quick .mq-types {
   display: flex;
   gap: 3px;
@@ -53,15 +88,15 @@
   border-radius: 999px;
   background: var(--track);
 }
-
 .w-moneta-quick .mq-type {
   display: inline-flex;
   flex: 1 1 0;
   align-items: center;
   justify-content: center;
+  gap: 6px;
   min-width: 0;
   min-height: 30px;
-  padding: 5px 8px;
+  padding: 4px 8px;
   border: 0;
   border-radius: 999px;
   background: transparent;
@@ -69,34 +104,36 @@
   font: inherit;
   font-size: 11.5px;
   font-weight: 700;
-  line-height: 1.1;
+  line-height: 1;
   white-space: nowrap;
   cursor: pointer;
-  transition: background-color .2s var(--ease), color .2s var(--ease), transform .2s var(--ease);
+  transition: background-color 0.2s var(--ease), color 0.2s var(--ease);
 }
-
+.w-moneta-quick .mq-type svg {
+  width: 13px;
+  height: 13px;
+}
 .w-moneta-quick .mq-type:hover {
   color: var(--ink);
 }
-
 .w-moneta-quick .mq-type:active {
-  transform: scale(.98);
+  transform: scale(0.98);
 }
-
 .w-moneta-quick .mq-type.on {
   background: var(--w-control);
   color: var(--ink);
   box-shadow: 0 3px 10px -6px var(--shadow), inset 0 0 0 1px var(--glass-edge);
 }
 
+/* ── Сумма ── */
 .w-moneta-quick .mq-amount {
   box-sizing: border-box;
   width: 100%;
   min-width: 0;
   height: 53px;
-  padding: 0 12px;
+  padding: 0 13px;
   border: 0;
-  border-radius: 12px;
+  border-radius: 13px;
   outline: none;
   background: var(--w-control);
   box-shadow: inset 0 0 0 1px var(--glass-edge);
@@ -107,89 +144,169 @@
   line-height: 1;
   text-align: right;
   font-variant-numeric: tabular-nums;
-  transition: box-shadow .18s var(--ease);
+  transition: box-shadow 0.18s var(--ease);
 }
-
 .w-moneta-quick .mq-amount::placeholder {
   color: var(--ink-soft);
-  opacity: .82;
+  opacity: 0.8;
+}
+.w-moneta-quick .mq-amount:focus {
+  box-shadow: inset 0 0 0 2px var(--accent);
 }
 
-.w-moneta-quick .mq-category,
-.w-moneta-quick .mq-note {
-  box-sizing: border-box;
-  width: 100%;
-  min-width: 0;
+/* ── Поля с иконкой: категория и комментарий ── */
+.w-moneta-quick .mq-field {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 8px;
   height: 35px;
   padding: 0 10px;
-  border: 0;
-  border-radius: 10px;
-  outline: none;
+  border-radius: 11px;
   background: var(--w-control);
   box-shadow: inset 0 0 0 1px var(--glass-edge);
+  transition: box-shadow 0.18s var(--ease);
+}
+.w-moneta-quick .mq-field:focus-within {
+  box-shadow: inset 0 0 0 2px var(--accent);
+}
+.w-moneta-quick .mq-field.err {
+  box-shadow: inset 0 0 0 1px var(--accent-2);
+}
+.w-moneta-quick .mq-ficon {
+  display: grid;
+  place-items: center;
+  flex: none;
+  color: var(--ink-soft);
+}
+.w-moneta-quick .mq-ficon svg {
+  width: 14px;
+  height: 14px;
+}
+.w-moneta-quick .mq-note {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  font-size: 11.5px;
+  font-weight: 600;
+  outline: none;
+}
+.w-moneta-quick .mq-note::placeholder {
+  color: var(--ink-soft);
+  opacity: 0.9;
+}
+.w-moneta-quick .mq-catbtn {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  border: 0;
+  background: transparent;
   color: var(--ink);
   font: inherit;
   font-size: 11.5px;
   font-weight: 650;
-  line-height: 1;
-  transition: box-shadow .18s var(--ease), opacity .18s var(--ease);
-}
-
-.w-moneta-quick .mq-category {
-  padding-right: 28px;
+  text-align: left;
+  padding: 0;
   cursor: pointer;
 }
+.w-moneta-quick .mq-catname {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.w-moneta-quick .mq-catbtn svg {
+  flex: none;
+  width: 13px;
+  height: 13px;
+  color: var(--ink-soft);
+  transition: transform 0.18s var(--ease);
+}
+.w-moneta-quick .mq-catfield.open .mq-catbtn svg {
+  transform: rotate(180deg);
+}
 
-.w-moneta-quick .mq-category option {
+/* Список категорий: поверх нижних полей, не сдвигая карточку. */
+.w-moneta-quick .mq-catlist {
+  position: absolute;
+  top: calc(100% + 5px);
+  left: 0;
+  right: 0;
+  z-index: 6;
+  max-height: 150px;
+  overflow-y: auto;
+  scrollbar-width: thin;
+  padding: 4px;
+  border-radius: 12px;
   background: var(--glass-strong);
+  box-shadow: 0 12px 30px -10px var(--shadow), inset 0 0 0 1px var(--glass-edge);
+}
+.w-moneta-quick .mq-catitem {
+  display: block;
+  width: 100%;
+  padding: 7px 9px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
   color: var(--ink);
+  font: inherit;
+  font-size: 11.5px;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color 0.15s ease;
+}
+.w-moneta-quick .mq-catitem:hover {
+  background: var(--w-control-hover);
+}
+.w-moneta-quick .mq-catitem.on {
+  background: color-mix(in srgb, var(--accent) 16%, var(--w-control));
 }
 
-.w-moneta-quick .mq-category:disabled {
-  color: var(--ink-soft);
-  opacity: .7;
-  cursor: not-allowed;
-}
-
-.w-moneta-quick .mq-note::placeholder {
-  color: var(--ink-soft);
-  opacity: .9;
-}
-
+/* ── Кнопка записи ── */
 .w-moneta-quick .mq-add {
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  gap: 6px;
   width: 100%;
   min-height: 36px;
   padding: 7px 12px;
   border: 0;
   border-radius: 999px;
-  background: color-mix(in srgb, var(--accent) 10%, var(--w-control));
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 28%, var(--glass-edge));
+  background: color-mix(in srgb, var(--accent) 12%, var(--w-control));
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 30%, var(--glass-edge));
   color: var(--ink);
   font-family: var(--font-display);
-  font-size: 12px;
+  font-size: 12.5px;
   font-weight: 800;
   line-height: 1;
   cursor: pointer;
-  transition: background-color .18s var(--ease), box-shadow .18s var(--ease), transform .18s var(--ease), opacity .18s var(--ease);
+  transition: background-color 0.18s var(--ease), box-shadow 0.18s var(--ease), transform 0.18s var(--ease), opacity 0.18s var(--ease);
 }
-
+.w-moneta-quick .mq-add svg {
+  width: 14px;
+  height: 14px;
+}
 .w-moneta-quick .mq-add:hover {
-  background: color-mix(in srgb, var(--accent) 17%, var(--w-control));
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 42%, var(--glass-edge));
+  background: color-mix(in srgb, var(--accent) 20%, var(--w-control));
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 46%, var(--glass-edge));
 }
-
 .w-moneta-quick .mq-add:active {
-  transform: scale(.985);
+  transform: scale(0.985);
 }
-
 .w-moneta-quick .mq-add:disabled {
-  opacity: .55;
+  opacity: 0.55;
   cursor: wait;
 }
 
+/* ── Статус ── */
 .w-moneta-quick .mq-status {
   min-height: 14px;
   overflow: hidden;
@@ -200,23 +317,14 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-
 .w-moneta-quick .mq-status:empty {
   display: none;
 }
-
 .w-moneta-quick .mq-status.ok {
   color: var(--accent);
 }
-
 .w-moneta-quick .mq-status.err {
   color: var(--accent-2);
-}
-
-.w-moneta-quick .mq-amount:focus,
-.w-moneta-quick .mq-category:focus,
-.w-moneta-quick .mq-note:focus {
-  box-shadow: inset 0 0 0 2px var(--accent);
 }
 
 .w-moneta-quick :focus-visible {
@@ -234,14 +342,6 @@
   .w-moneta-quick *,
   .w-moneta-quick *::before,
   .w-moneta-quick *::after {
-    transition-duration: .01ms !important;
+    transition-duration: 0.01ms !important;
   }
-}
-
-/* Прозрачный режим ядра оставляет от стекла 6% — карточке с формами нужна
-   своя плотная подложка, иначе текст и поля тонут на светлом фоне. */
-:root[data-glass="clear"] .w-moneta-quick .glass {
-  background: color-mix(in srgb, var(--glass-strong) 90%, transparent);
-  backdrop-filter: blur(16px);
-  -webkit-backdrop-filter: blur(16px);
 }

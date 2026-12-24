@@ -28,23 +28,81 @@
   padding: 15px 16px 13px;
   color: var(--ink);
   /* Card background, border, radius, shadow and blur stay Haze-owned. */
+  /* Фиксированная высота: список результатов растёт внутри, соседние
+     виджеты никогда не сдвигаются. */
+  height: 440px;
+}
+
+/* Прозрачный режим ядра оставляет от стекла 6% — карточке со списком нужна
+   своя плотная подложка, иначе строки тонут на светлом фоне. */
+:root[data-glass="clear"] .w-knigay-quick .glass {
+  background: color-mix(in srgb, var(--glass-strong) 92%, transparent);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+}
+
+.w-knigay-quick .kq-svg {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
 }
 
 .w-knigay-quick .kq-head {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  min-height: 17px;
+  gap: 9px;
+  min-height: 26px;
+}
+
+.w-knigay-quick .kq-appicon {
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 9px;
+  background: color-mix(in srgb, var(--accent) 17%, transparent);
+  color: var(--accent);
+}
+.w-knigay-quick .kq-appicon svg {
+  width: 15px;
+  height: 15px;
+}
+
+.w-knigay-quick .kq-chev {
+  margin-left: auto;
+  color: var(--ink-soft);
+}
+.w-knigay-quick .kq-chev svg {
+  width: 14px;
+  height: 14px;
 }
 
 .w-knigay-quick .kq-title {
   color: var(--ink);
   font-family: var(--font-display);
-  font-size: 12px;
+  font-size: 13px;
   font-weight: 800;
-  line-height: 1;
-  letter-spacing: .14em;
-  text-transform: uppercase;
+  letter-spacing: 0.01em;
+}
+
+.w-knigay-quick .kq-search {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+.w-knigay-quick .kq-searchicon {
+  position: absolute;
+  left: 11px;
+  display: grid;
+  place-items: center;
+  color: var(--ink-soft);
+  pointer-events: none;
+}
+.w-knigay-quick .kq-searchicon svg {
+  width: 14px;
+  height: 14px;
 }
 
 .w-knigay-quick .kq-types {
@@ -59,7 +117,8 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  min-height: 27px;
+  gap: 5px;
+  min-height: 28px;
   padding: 4px 10px;
   border: 0;
   border-radius: 999px;
@@ -72,6 +131,11 @@
   white-space: nowrap;
   cursor: pointer;
   transition: background-color .2s var(--ease), color .2s var(--ease), transform .2s var(--ease);
+}
+.w-knigay-quick .kq-type svg {
+  width: 12px;
+  height: 12px;
+  flex: none;
 }
 
 .w-knigay-quick .kq-type:hover {
@@ -94,7 +158,7 @@
   width: 100%;
   min-width: 0;
   height: 39px;
-  padding: 0 12px;
+  padding: 0 12px 0 33px;
   border: 0;
   border-radius: 12px;
   outline: none;
@@ -121,7 +185,10 @@
   flex-direction: column;
   gap: 3px;
   min-width: 0;
-  max-height: 238px;
+  /* Фиксированная высота области результатов: карточка не меняет размер
+     при появлении/исчезновении списка. */
+  height: 238px;
+  flex: none;
   overflow-x: hidden;
   overflow-y: auto;
   scrollbar-width: thin;

@@ -7,13 +7,17 @@
 // Запись — через брокер (гранты «Сеть» и «Локальные базы»).
 
 const TYPES = [
-  { key: "movie", label: "Фильм" },
-  { key: "series", label: "Сериал" },
-  { key: "anime", label: "Аниме" },
-  { key: "manga", label: "Манга" },
-  { key: "book", label: "Книга" },
-  { key: "game", label: "Игра" },
+  { key: "movie", label: "Фильм", icon: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 10h18M7 5v5M17 5v5"/>' },
+  { key: "series", label: "Сериал", icon: '<rect x="3" y="8" width="18" height="13" rx="2"/><path d="m17 2-5 6-5-6"/>' },
+  { key: "anime", label: "Аниме", icon: '<circle cx="12" cy="8" r="3.6"/><path d="M5 21c.6-4 3.1-6 7-6s6.4 2 7 6"/>' },
+  { key: "manga", label: "Манга", icon: '<path d="M2 5h6a4 4 0 0 1 4 4v11a3 3 0 0 0-3-3H2z"/><path d="M22 5h-6a4 4 0 0 0-4 4v11a3 3 0 0 1 3-3h7z"/>' },
+  { key: "book", label: "Книга", icon: '<path d="M5 3h11a3 3 0 0 1 3 3v15H8a3 3 0 0 0-3 3V3z"/><path d="M8 17h11"/>' },
+  { key: "game", label: "Игра", icon: '<path d="M7 12h4M9 10v4M15 11h.01M18 9h.01"/><path d="M17.3 5H6.7a4 4 0 0 0-4 4.6c.3 2.1.8 5.2 1 6.4a2.6 2.6 0 0 0 4.5 1.2L9.6 15h4.8l1.4 2.2a2.6 2.6 0 0 0 4.5-1.2c.2-1.2.7-4.3 1-6.4A4 4 0 0 0 17.3 5z"/>' },
 ];
+const SEARCH_ICON = '<circle cx="11" cy="11" r="6.5"/><path d="m16.2 16.2 4.3 4.3"/>';
+const BOOK_ICON = '<path d="M5 3h11a3 3 0 0 1 3 3v15H8a3 3 0 0 0-3 3V3z"/><path d="M8 17h11"/>';
+const CHEV_ICON = '<path d="m9 5 7 7-7 7"/>';
+const svgWrap = (inner, cls = "") => `<svg class="kq-svg ${cls}" viewBox="0 0 24 24" aria-hidden="true" focusable="false">${inner}</svg>`;
 
 export default function knigayQuick(ctx) {
   const root = document.createElement("div");
@@ -21,9 +25,9 @@ export default function knigayQuick(ctx) {
   root.setAttribute("data-focus", "");
   root.innerHTML = `
     <div class="glass">
-      <div class="kq-head"><span class="kq-title">KnigaY</span></div>
+      <div class="kq-head"><span class="kq-appicon">${svgWrap(BOOK_ICON)}</span><b class="kq-title">KnigaY</b><span class="kq-chev">${svgWrap(CHEV_ICON)}</span></div>
       <div class="kq-types"></div>
-      <input class="kq-query" placeholder="название…" autocomplete="off" spellcheck="false" />
+      <div class="kq-search"><span class="kq-searchicon">${svgWrap(SEARCH_ICON)}</span><input class="kq-query" placeholder="название…" autocomplete="off" spellcheck="false" /></div>
       <div class="kq-results"></div>
       <div class="kq-status"></div>
     </div>`;
@@ -60,7 +64,7 @@ export default function knigayQuick(ctx) {
 
   function paintTypes() {
     typesEl.innerHTML = TYPES.map(
-      (t) => `<button class="kq-type ${t.key === type ? "on" : ""}" data-type="${t.key}" type="button">${esc(t.label)}</button>`,
+      (t) => `<button class="kq-type ${t.key === type ? "on" : ""}" data-type="${t.key}" type="button">${svgWrap(t.icon)}<span>${esc(t.label)}</span></button>`,
     ).join("");
   }
 
