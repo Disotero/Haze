@@ -50,11 +50,12 @@ export default function knigayQuick(ctx) {
   }
   function openPop() {
     popEl.hidden = false;
+    root.classList.add("kq-pop-open");
     placePop();
   }
   function closePop() {
     popEl.hidden = true;
-    root.classList.remove("kq-up");
+    root.classList.remove("kq-up", "kq-pop-open");
   }
 
   let type = TYPES.some((t) => t.key === ctx.plugin.cfg.defaultType) ? ctx.plugin.cfg.defaultType : "movie";

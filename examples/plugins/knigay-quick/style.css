@@ -32,14 +32,6 @@
      а не в зарезервированном пустом месте внутри карточки. */
 }
 
-/* Прозрачный режим ядра оставляет от стекла 6% — карточке со списком нужна
-   своя плотная подложка, иначе строки тонут на светлом фоне. */
-:root[data-glass="clear"] .w-knigay-quick .glass {
-  background: color-mix(in srgb, var(--glass-strong) 92%, transparent);
-  backdrop-filter: blur(16px);
-  -webkit-backdrop-filter: blur(16px);
-}
-
 .w-knigay-quick .kq-svg {
   fill: none;
   stroke: currentColor;
@@ -194,9 +186,21 @@
   top: auto;
   bottom: calc(100% + 6px);
 }
+/* Пока панель открыта, поднимаем весь виджет над соседями: z-index одной
+   панели внутри стекового контекста корня не перекроет позже смонтированный
+   виджет. */
+.w-knigay-quick.kq-pop-open {
+  z-index: 30;
+}
+/* Собственная плотная подложка + свой blur: общий морозный фон лежит позади
+   всех виджетов, поэтому поверх соседа панель без своей подложки просвечивала
+   бы и не читалась. */
 .w-knigay-quick .kq-pop-glass {
   gap: 0;
   padding: 8px;
+  background: color-mix(in srgb, var(--glass-strong) 90%, transparent);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
 }
 
 .w-knigay-quick .kq-results {
@@ -346,10 +350,3 @@
   }
 }
 
-/* Прозрачный режим ядра оставляет от стекла 6% — карточке с формами нужна
-   своя плотная подложка, иначе текст и поля тонут на светлом фоне. */
-:root[data-glass="clear"] .w-knigay-quick .glass {
-  background: color-mix(in srgb, var(--glass-strong) 90%, transparent);
-  backdrop-filter: blur(16px);
-  -webkit-backdrop-filter: blur(16px);
-}
