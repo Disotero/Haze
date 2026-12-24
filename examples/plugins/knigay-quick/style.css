@@ -209,7 +209,10 @@
 /* Собственная плотная подложка + свой blur: общий морозный фон лежит позади
    всех виджетов, поэтому поверх соседа панель без своей подложки просвечивала
    бы и не читалась. */
-.w-knigay-quick .kq-pop-glass {
+/* Три класса в селекторе: ядро в live-glass красит .glass правилом
+   body.live-glass .glass (0,2,1) — с двумя классами панель оставалась
+   с 38% tint и просвечивала поверх соседа. */
+.w-knigay-quick .kq-pop .kq-pop-glass {
   gap: 0;
   padding: 8px;
   background: var(--w-solid);
@@ -345,7 +348,9 @@
   color: var(--accent-2);
 }
 
-.w-knigay-quick :focus-visible {
+/* У поля ввода своё фокус-кольцо (inset box-shadow): общий outline поверх
+   него рисовал двойную обводку. */
+.w-knigay-quick :focus-visible:not(.kq-query) {
   outline: 2px solid var(--ink);
   outline-offset: 2px;
 }

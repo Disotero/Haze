@@ -49,6 +49,7 @@ export default function knigayQuick(ctx) {
     root.classList.toggle("kq-up", up);
   }
   function openPop() {
+    cancelHide();
     popEl.hidden = false;
     root.classList.add("kq-pop-open");
     placePop();
@@ -57,6 +58,22 @@ export default function knigayQuick(ctx) {
     popEl.hidden = true;
     root.classList.remove("kq-up", "kq-pop-open");
   }
+
+  // Курсор ушёл с выбора — панель прячется сама. Задержка гасит переход
+  // через зазор между карточкой и панелью, чтобы она не мигала закрытием.
+  let hideTimer = null;
+  function cancelHide() {
+    clearTimeout(hideTimer);
+  }
+  function scheduleHide() {
+    if (popEl.hidden) return;
+    cancelHide();
+    hideTimer = setTimeout(closePop, 250);
+  }
+  root.addEventListener("mouseenter", cancelHide);
+  root.addEventListener("mouseleave", scheduleHide);
+  popEl.addEventListener("mouseenter", cancelHide);
+  popEl.addEventListener("mouseleave", scheduleHide);
 
   let type = TYPES.some((t) => t.key === ctx.plugin.cfg.defaultType) ? ctx.plugin.cfg.defaultType : "movie";
   let lastList = []; // последний удачный ответ: DOM не хранит объекты
@@ -358,9 +375,10 @@ export default function knigayQuick(ctx) {
     update(kind) {
       if (kind === "init") paintTypes();
     },
-    // Таймер дебаунса — единственный внешний ресурс: гасим при удалении.
+    // Таймеры дебаунса и авто-скрытия — единственные внешние ресурсы.
     destroy() {
       clearTimeout(timer);
+      cancelHide();
       seq++;
     },
   };
