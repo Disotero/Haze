@@ -9,6 +9,12 @@
   width: 258px;
   color: var(--ink);
 }
+/* Прозрачный режим ядра оставляет от стекла 6% — карточке со списком нужна
+   своя плотная подложка, иначе строки тонут на светлом фоне. */
+:root[data-glass="clear"] .w-knigay-quick .glass {
+  background: color-mix(in srgb, var(--glass-strong) 88%, transparent);
+  backdrop-filter: blur(14px);
+}
 .w-knigay-quick .kq-head {
   display: flex;
   align-items: baseline;

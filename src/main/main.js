@@ -1863,6 +1863,13 @@ function openBrowserUrl(url) {
  */
 async function brokerExecute(action, params) {
   const p = params || {};
+  // Экземпляр моста привязан к appData один раз: сырые функции quickdb
+  // ждут драйвер первым аргументом — вручную их вызывать нельзя.
+  let quickDbInstance = null;
+  const getQuickDb = () => {
+    if (!quickDbInstance) quickDbInstance = quickdb.createQuickDb({ base: app.getPath("appData") });
+    return quickDbInstance;
+  };
   switch (action) {
     case "plugin:request":
       return pluginNet.perform(validateNetRequest(p));
@@ -1900,15 +1907,15 @@ async function brokerExecute(action, params) {
     case "notify":
       return showNotification(p);
     case "quickdb:status":
-      return quickdb.status(app.getPath("appData"), p.target);
+      return getQuickDb().status(p.target);
     case "quickdb:categories":
-      return quickdb.monetaCategories(app.getPath("appData"), p.type);
+      return getQuickDb().monetaCategories(p.type);
     case "quickdb:accounts":
-      return quickdb.monetaAccounts(app.getPath("appData"));
+      return getQuickDb().monetaAccounts();
     case "quickadd:moneta":
-      return quickdb.monetaAdd(app.getPath("appData"), p);
+      return getQuickDb().monetaAdd(p);
     case "quickadd:knigay":
-      return quickdb.knigayAdd(app.getPath("appData"), p);
+      return getQuickDb().knigayAdd(p);
     case "settings:set":
       return applySettingsPatch(p.patch);
     case "settings:entry":

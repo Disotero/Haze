@@ -9,6 +9,12 @@
   width: 236px;
   color: var(--ink);
 }
+/* Прозрачный режим ядра оставляет от стекла 6% — карточке с формами нужна
+   своя плотная подложка, иначе текст и поля тонут на светлом фоне. */
+:root[data-glass="clear"] .w-moneta-quick .glass {
+  background: color-mix(in srgb, var(--glass-strong) 88%, transparent);
+  backdrop-filter: blur(14px);
+}
 .w-moneta-quick .mq-head {
   display: flex;
   align-items: baseline;
