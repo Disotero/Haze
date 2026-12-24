@@ -9,17 +9,17 @@
 .w-moneta-quick {
   width: 262px;
   min-width: 0;
-  /* Контраст по гайдам: well темнее карточки в тёмной теме (светлый текст
-     читается), светлее в светлой (тёмный текст читается). Выбранное/действие —
-     solid ink с инверсным текстом (--w-on-active), а не tint-only. */
-  --w-control: rgba(255, 255, 255, 0.55);
+  /* Well плотный (78% ≥ порога 58% из гайдов): обои не просвечивают и не
+     смывают текст/иконки локально; темнее карточки в тёмной теме, светлее в
+     светлой. Выбранное/действие — solid ink с инверсным текстом. */
+  --w-control: rgba(255, 255, 255, 0.78);
   --w-control-hover: rgba(0, 0, 0, 0.08);
   --w-solid: rgba(250, 250, 252, 0.94);
   --w-on-active: #f6f6f8;
 }
 
 :root[data-theme="dark"] .w-moneta-quick {
-  --w-control: rgba(0, 0, 0, 0.3);
+  --w-control: rgba(12, 12, 16, 0.78);
   --w-control-hover: rgba(255, 255, 255, 0.1);
   --w-solid: rgba(22, 22, 27, 0.92);
   --w-on-active: #16161a;
@@ -167,7 +167,7 @@
 }
 .w-moneta-quick .mq-amount::placeholder {
   color: var(--ink);
-  opacity: 0.6;
+  opacity: 0.75;
 }
 .w-moneta-quick .mq-amount:focus {
   box-shadow: inset 0 0 0 2px var(--ink);
@@ -215,7 +215,7 @@
 }
 .w-moneta-quick .mq-note::placeholder {
   color: var(--ink);
-  opacity: 0.6;
+  opacity: 0.75;
 }
 .w-moneta-quick .mq-catbtn {
   display: flex;
@@ -229,7 +229,7 @@
   color: var(--ink);
   font: inherit;
   font-size: 12px;
-  font-weight: 700;
+  font-weight: 800;
   text-align: left;
   padding: 0;
   cursor: pointer;
