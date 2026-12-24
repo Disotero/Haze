@@ -1,22 +1,33 @@
 /*
- * Moneta Quick — Haze plugin widget
- * Scope: .w-moneta-quick only. This is NOT the standalone Moneta app theme.
- * Uses Haze theme tokens and keeps the existing plugin DOM/JS contract.
+ * Moneta Quick — native Haze widget styling.
+ * Inherits palette, light/dark theme, font and glass appearance from Haze.
+ * Uses: --glass, --glass-strong, --glass-edge, --ink, --ink-soft,
+ * --accent, --accent-2, --track, --shadow, --radius,
+ * --font-display, --font-body, --ease.
+ * No palette-specific colors. All selectors are scoped to this plugin.
  */
+
+.w-moneta-quick {
+  width: 260px;
+  min-width: 0;
+  --w-control: var(--glass-strong);
+  --w-control-hover: var(--track);
+}
+
+:root[data-glass="tiles"] .w-moneta-quick {
+  --w-control: var(--tile-hi);
+  --w-control-hover: var(--tile);
+}
+
 .w-moneta-quick .glass {
   display: flex;
   flex-direction: column;
-  gap: 9px;
-  width: 258px;
-  max-width: min(258px, calc(100vw - 28px));
-  padding: 15px 14px 12px;
+  gap: 8px;
+  width: 100%;
+  min-width: 0;
+  padding: 15px 14px 13px;
   color: var(--ink);
-}
-
-:root[data-glass="clear"] .w-moneta-quick .glass {
-  background: color-mix(in srgb, var(--glass-strong) 92%, transparent);
-  backdrop-filter: blur(16px);
-  -webkit-backdrop-filter: blur(16px);
+  /* Card background, border, radius, shadow and blur stay Haze-owned. */
 }
 
 .w-moneta-quick .mq-head {
@@ -31,39 +42,37 @@
   font-size: 12px;
   font-weight: 800;
   line-height: 1;
-  letter-spacing: .15em;
+  letter-spacing: .14em;
   text-transform: uppercase;
 }
 
 .w-moneta-quick .mq-types {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 4px;
-  padding: 4px;
-  border: 1px solid color-mix(in srgb, var(--glass-edge) 60%, transparent);
+  display: flex;
+  gap: 3px;
+  padding: 3px;
   border-radius: 999px;
   background: var(--track);
 }
 
 .w-moneta-quick .mq-type {
+  display: inline-flex;
+  flex: 1 1 0;
+  align-items: center;
+  justify-content: center;
   min-width: 0;
-  min-height: 31px;
+  min-height: 30px;
   padding: 5px 8px;
-  border: 1px solid transparent;
+  border: 0;
   border-radius: 999px;
   background: transparent;
   color: var(--ink-soft);
   font: inherit;
   font-size: 11.5px;
-  font-weight: 750;
-  line-height: 1;
+  font-weight: 700;
+  line-height: 1.1;
   white-space: nowrap;
   cursor: pointer;
-  transition:
-    background-color 160ms ease,
-    color 160ms ease,
-    border-color 160ms ease,
-    transform 160ms ease;
+  transition: background-color .2s var(--ease), color .2s var(--ease), transform .2s var(--ease);
 }
 
 .w-moneta-quick .mq-type:hover {
@@ -75,36 +84,35 @@
 }
 
 .w-moneta-quick .mq-type.on {
-  border-color: color-mix(in srgb, var(--accent) 34%, transparent);
-  background: color-mix(in srgb, var(--accent) 17%, var(--glass-strong));
+  background: var(--w-control);
   color: var(--ink);
-  box-shadow: inset 0 1px 0 #ffffff12, 0 2px 8px #00000012;
+  box-shadow: 0 3px 10px -6px var(--shadow), inset 0 0 0 1px var(--glass-edge);
 }
 
 .w-moneta-quick .mq-amount {
   box-sizing: border-box;
   width: 100%;
   min-width: 0;
-  height: 58px;
-  padding: 0 13px;
-  border: 1px solid var(--glass-edge);
-  border-radius: 14px;
+  height: 53px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 12px;
   outline: none;
-  background: var(--glass-strong);
+  background: var(--w-control);
+  box-shadow: inset 0 0 0 1px var(--glass-edge);
   color: var(--ink);
   font-family: var(--font-display);
-  font-size: 27px;
+  font-size: 25px;
   font-weight: 800;
   line-height: 1;
   text-align: right;
   font-variant-numeric: tabular-nums;
-  box-shadow: inset 0 1px 2px #00000012;
-  transition: border-color 160ms ease, box-shadow 160ms ease;
+  transition: box-shadow .18s var(--ease);
 }
 
 .w-moneta-quick .mq-amount::placeholder {
   color: var(--ink-soft);
-  opacity: .72;
+  opacity: .82;
 }
 
 .w-moneta-quick .mq-category,
@@ -112,65 +120,65 @@
   box-sizing: border-box;
   width: 100%;
   min-width: 0;
-  height: 38px;
-  padding: 0 11px;
-  border: 1px solid var(--glass-edge);
-  border-radius: 12px;
+  height: 35px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 10px;
   outline: none;
-  background: var(--glass-strong);
+  background: var(--w-control);
+  box-shadow: inset 0 0 0 1px var(--glass-edge);
   color: var(--ink);
   font: inherit;
   font-size: 11.5px;
-  font-weight: 700;
+  font-weight: 650;
   line-height: 1;
-  transition: border-color 160ms ease, box-shadow 160ms ease, opacity 160ms ease;
+  transition: box-shadow .18s var(--ease), opacity .18s var(--ease);
 }
 
 .w-moneta-quick .mq-category {
-  padding-right: 30px;
+  padding-right: 28px;
   cursor: pointer;
 }
 
 .w-moneta-quick .mq-category option {
-  background: #211b35;
-  color: #f2effa;
+  background: var(--glass-strong);
+  color: var(--ink);
 }
 
 .w-moneta-quick .mq-category:disabled {
   color: var(--ink-soft);
-  opacity: .72;
+  opacity: .7;
   cursor: not-allowed;
 }
 
 .w-moneta-quick .mq-note::placeholder {
   color: var(--ink-soft);
-  opacity: .82;
+  opacity: .9;
 }
 
 .w-moneta-quick .mq-add {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   width: 100%;
-  min-height: 40px;
-  padding: 8px 12px;
-  border: 1px solid color-mix(in srgb, var(--accent) 38%, transparent);
+  min-height: 36px;
+  padding: 7px 12px;
+  border: 0;
   border-radius: 999px;
-  background: color-mix(in srgb, var(--accent) 17%, var(--glass-strong));
+  background: color-mix(in srgb, var(--accent) 10%, var(--w-control));
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 28%, var(--glass-edge));
   color: var(--ink);
   font-family: var(--font-display);
   font-size: 12px;
   font-weight: 800;
   line-height: 1;
   cursor: pointer;
-  box-shadow: inset 0 1px 0 #ffffff12;
-  transition:
-    background-color 160ms ease,
-    border-color 160ms ease,
-    transform 160ms ease,
-    opacity 160ms ease;
+  transition: background-color .18s var(--ease), box-shadow .18s var(--ease), transform .18s var(--ease), opacity .18s var(--ease);
 }
 
 .w-moneta-quick .mq-add:hover {
-  border-color: color-mix(in srgb, var(--accent) 58%, transparent);
-  background: color-mix(in srgb, var(--accent) 26%, var(--glass-strong));
+  background: color-mix(in srgb, var(--accent) 17%, var(--w-control));
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 42%, var(--glass-edge));
 }
 
 .w-moneta-quick .mq-add:active {
@@ -187,7 +195,7 @@
   overflow: hidden;
   color: var(--ink-soft);
   font-size: 10.5px;
-  font-weight: 650;
+  font-weight: 600;
   line-height: 1.35;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -202,14 +210,13 @@
 }
 
 .w-moneta-quick .mq-status.err {
-  color: #e78383;
+  color: var(--accent-2);
 }
 
 .w-moneta-quick .mq-amount:focus,
 .w-moneta-quick .mq-category:focus,
 .w-moneta-quick .mq-note:focus {
-  border-color: var(--accent);
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 17%, transparent);
+  box-shadow: inset 0 0 0 2px var(--accent);
 }
 
 .w-moneta-quick :focus-visible {
@@ -217,12 +224,10 @@
   outline-offset: 2px;
 }
 
-@media (max-width: 360px) {
-  .w-moneta-quick .glass {
-    width: calc(100vw - 28px);
-    padding-right: 12px;
-    padding-left: 12px;
-  }
+:root[data-reduce-motion] .w-moneta-quick *,
+:root[data-reduce-motion] .w-moneta-quick *::before,
+:root[data-reduce-motion] .w-moneta-quick *::after {
+  transition: none !important;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -231,4 +236,12 @@
   .w-moneta-quick *::after {
     transition-duration: .01ms !important;
   }
+}
+
+/* Прозрачный режим ядра оставляет от стекла 6% — карточке с формами нужна
+   своя плотная подложка, иначе текст и поля тонут на светлом фоне. */
+:root[data-glass="clear"] .w-moneta-quick .glass {
+  background: color-mix(in srgb, var(--glass-strong) 90%, transparent);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
 }
