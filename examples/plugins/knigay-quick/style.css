@@ -9,18 +9,20 @@
 .w-knigay-quick {
   width: 300px;
   min-width: 0;
-  /* Нейтральные поверхности вместо палитровых заливок: один слой стекла
-     (карточка), контролы — лёгкий нейтральный tint, оверлеи — плотный нейтрал
-     со своим blur. Акцент — только иконка/статус, не заливки. */
-  --w-control: rgba(20, 20, 24, 0.06);
-  --w-control-hover: rgba(20, 20, 24, 0.11);
+  /* Контраст по гайдам: well темнее карточки в тёмной теме (светлый текст
+     читается), светлее в светлой (тёмный текст читается). Выбранное/действие —
+     solid ink с инверсным текстом (--w-on-active), а не tint-only. */
+  --w-control: rgba(255, 255, 255, 0.55);
+  --w-control-hover: rgba(0, 0, 0, 0.08);
   --w-solid: rgba(250, 250, 252, 0.94);
+  --w-on-active: #f6f6f8;
 }
 
 :root[data-theme="dark"] .w-knigay-quick {
-  --w-control: rgba(255, 255, 255, 0.07);
-  --w-control-hover: rgba(255, 255, 255, 0.13);
+  --w-control: rgba(0, 0, 0, 0.3);
+  --w-control-hover: rgba(255, 255, 255, 0.1);
   --w-solid: rgba(22, 22, 27, 0.92);
+  --w-on-active: #16161a;
 }
 
 :root[data-glass="tiles"] .w-knigay-quick {
@@ -150,11 +152,10 @@
 }
 
 .w-knigay-quick .kq-type.on {
-  background: var(--w-control-hover);
-  color: var(--ink);
-  /* Структурный признак выбора (кольцо), а не «просто светлее tint». */
-  box-shadow: 0 3px 10px -6px var(--shadow), inset 0 0 0 1px var(--glass-edge),
-    inset 0 0 0 1px color-mix(in srgb, var(--ink) 28%, transparent);
+  background: var(--ink);
+  color: var(--w-on-active);
+  /* Solid-выбор: инверсный текст — контраст и структурный признак сразу. */
+  box-shadow: 0 3px 10px -6px var(--shadow);
 }
 
 .w-knigay-quick .kq-query {
@@ -177,7 +178,7 @@
 
 .w-knigay-quick .kq-query::placeholder {
   color: var(--ink);
-  opacity: .5;
+  opacity: .6;
 }
 
 .w-knigay-quick .kq-query:focus {
