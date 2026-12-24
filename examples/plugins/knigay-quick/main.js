@@ -28,8 +28,10 @@ export default function knigayQuick(ctx) {
       <div class="kq-head"><span class="kq-appicon">${svgWrap(BOOK_ICON)}</span><b class="kq-title">KnigaY</b><span class="kq-chev">${svgWrap(CHEV_ICON)}</span></div>
       <div class="kq-types"></div>
       <div class="kq-search"><span class="kq-searchicon">${svgWrap(SEARCH_ICON)}</span><input class="kq-query" placeholder="название…" autocomplete="off" spellcheck="false" /></div>
-      <div class="kq-results"></div>
       <div class="kq-status"></div>
+    </div>
+    <div class="kq-pop" hidden>
+      <div class="glass kq-pop-glass"><div class="kq-results"></div></div>
     </div>`;
 
   const $ = (sel) => root.querySelector(sel);
@@ -37,6 +39,23 @@ export default function knigayQuick(ctx) {
   const queryEl = $(".kq-query");
   const resultsEl = $(".kq-results");
   const statusEl = $(".kq-status");
+  const popEl = $(".kq-pop");
+
+  // Результаты — всплывающая панель поверх соседей: обёртка не .glass, поэтому
+  // в раскладку (insetOf) не входит — карточка компактная, соседи не двигаются.
+  function placePop() {
+    const r = root.getBoundingClientRect();
+    const up = r.bottom + 6 + popEl.offsetHeight > innerHeight - 8;
+    root.classList.toggle("kq-up", up);
+  }
+  function openPop() {
+    popEl.hidden = false;
+    placePop();
+  }
+  function closePop() {
+    popEl.hidden = true;
+    root.classList.remove("kq-up");
+  }
 
   let type = TYPES.some((t) => t.key === ctx.plugin.cfg.defaultType) ? ctx.plugin.cfg.defaultType : "movie";
   let lastList = []; // последний удачный ответ: DOM не хранит объекты
@@ -72,6 +91,7 @@ export default function knigayQuick(ctx) {
     lastList = list;
     if (!list.length) {
       resultsEl.innerHTML = `<div class="kq-hint">Ничего не нашлось</div>`;
+      placePop();
       return;
     }
     resultsEl.innerHTML = list
@@ -82,11 +102,14 @@ export default function knigayQuick(ctx) {
         </button>`,
       )
       .join("");
+    placePop();
   }
 
   function paintSearching() {
-    paintResults([]);
+    lastList = [];
+    openPop();
     resultsEl.innerHTML = `<div class="kq-hint">Ищу…</div>`;
+    placePop();
   }
 
   // Каталоги публичные, ключей не требуется. Таймауты — щедрые, но конечные.
@@ -247,8 +270,8 @@ export default function knigayQuick(ctx) {
         paintResults(list);
       } catch (e) {
         if (my !== seq) return;
-        resultsEl.innerHTML = "";
-        status(netErr(e), "err");
+        resultsEl.innerHTML = `<div class="kq-hint kq-err">${esc(netErr(e))}</div>`;
+        placePop();
       }
     }, 450);
   }
@@ -268,6 +291,7 @@ export default function knigayQuick(ctx) {
         externalId: item.externalId,
       });
       resultsEl.innerHTML = "";
+      closePop();
       queryEl.value = "";
       status(`«${item.title}» — в библиотеке ✓`, "ok");
     } catch (e) {
@@ -283,6 +307,7 @@ export default function knigayQuick(ctx) {
     type = b.dataset.type;
     paintTypes();
     resultsEl.innerHTML = "";
+    closePop();
     status("");
     ctx.plugin.setCfg({ defaultType: type });
     const q = queryEl.value.trim();
@@ -295,16 +320,29 @@ export default function knigayQuick(ctx) {
       seq++; // гасим летящий запрос: ввод стёрли
       clearTimeout(timer);
       resultsEl.innerHTML = "";
+      closePop();
       status("");
       return;
     }
     search(q);
   });
   queryEl.addEventListener("keydown", (e) => {
+    if (e.key === "Escape") {
+      seq++;
+      clearTimeout(timer);
+      resultsEl.innerHTML = "";
+      closePop();
+      return;
+    }
     if (e.key !== "Enter") return;
     clearTimeout(timer);
     const q = queryEl.value.trim();
     if (q.length >= 2) search(q);
+  });
+  // Фокус ушёл в другой виджет — прячем панель. relatedTarget=null (клик по
+  // непофокусируемому месту внутри панели или сквозь стол) не прячет.
+  root.addEventListener("focusout", (e) => {
+    if (e.relatedTarget && !root.contains(e.relatedTarget)) closePop();
   });
 
   resultsEl.addEventListener("click", (e) => {

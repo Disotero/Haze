@@ -28,9 +28,8 @@
   padding: 15px 16px 13px;
   color: var(--ink);
   /* Card background, border, radius, shadow and blur stay Haze-owned. */
-  /* Фиксированная высота: список результатов растёт внутри, соседние
-     виджеты никогда не сдвигаются. */
-  height: 440px;
+  /* Высота по содержимому: результаты живут во всплывающей панели (.kq-pop),
+     а не в зарезервированном пустом месте внутри карточки. */
 }
 
 /* Прозрачный режим ядра оставляет от стекла 6% — карточке со списком нужна
@@ -180,15 +179,32 @@
   box-shadow: inset 0 0 0 2px var(--accent);
 }
 
+/* Всплывающая панель результатов: поверх соседей и вне раскладки — обёртка
+   не .glass, поэтому insetOf меряет только карточку. Клики и blur ядро даёт
+   по классу .glass внутри панели. */
+.w-knigay-quick .kq-pop {
+  position: absolute;
+  left: 0;
+  top: calc(100% + 6px);
+  width: 100%;
+  z-index: 30;
+}
+/* Мало места снизу — панель раскрывается вверх, над карточкой. */
+.w-knigay-quick.kq-up .kq-pop {
+  top: auto;
+  bottom: calc(100% + 6px);
+}
+.w-knigay-quick .kq-pop-glass {
+  gap: 0;
+  padding: 8px;
+}
+
 .w-knigay-quick .kq-results {
   display: flex;
   flex-direction: column;
   gap: 3px;
   min-width: 0;
-  /* Фиксированная высота области результатов: карточка не меняет размер
-     при появлении/исчезновении списка. */
-  height: 238px;
-  flex: none;
+  max-height: 264px;
   overflow-x: hidden;
   overflow-y: auto;
   scrollbar-width: thin;
@@ -283,6 +299,9 @@
   font-size: 11.5px;
   font-weight: 600;
   line-height: 1.4;
+}
+.w-knigay-quick .kq-hint.kq-err {
+  color: var(--accent-2);
 }
 
 .w-knigay-quick .kq-status {
