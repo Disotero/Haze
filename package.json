@@ -62,6 +62,14 @@
       {
         "from": "examples/plugins/README.md",
         "to": "plugins/README.md"
+      },
+      {
+        "from": "examples/plugins/moneta-quick",
+        "to": "plugins/moneta-quick"
+      },
+      {
+        "from": "examples/plugins/knigay-quick",
+        "to": "plugins/knigay-quick"
       }
     ],
     "win": {

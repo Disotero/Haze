@@ -1,0 +1,21 @@
+{
+  "id": "moneta-quick",
+  "name": "Moneta: быстрая операция",
+  "description": "Доход или расход без открытия Moneta: тип, сумма, категория — записано",
+  "version": "1.0.0",
+  "author": "Haze",
+  "haze": ">=0.5",
+  "icon": "₽",
+  "permissions": ["localdb"],
+  "entry": "main.js",
+  "style": "style.css",
+  "defaults": { "defaultType": "expense" },
+  "settings": [
+    {
+      "type": "seg",
+      "key": "defaultType",
+      "label": "Операция по умолчанию",
+      "options": [["expense", "Расход"], ["income", "Доход"]]
+    }
+  ]
+}

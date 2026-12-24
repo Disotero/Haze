@@ -1,0 +1,116 @@
+/* Только внутри собственной карточки: .w-moneta-quick — договорённость плагинов. */
+.w-moneta-quick .glass {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px 14px 10px;
+  width: 230px;
+}
+.w-moneta-quick .mq-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+}
+.w-moneta-quick .mq-title {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  opacity: 0.65;
+}
+.w-moneta-quick .mq-types {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+}
+.w-moneta-quick .mq-type {
+  border: 1px solid color-mix(in srgb, currentColor 22%, transparent);
+  border-radius: 9px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: 12px;
+  padding: 5px 0;
+  opacity: 0.6;
+  cursor: pointer;
+  transition: opacity 0.15s ease, background-color 0.15s ease;
+}
+.w-moneta-quick .mq-type:hover {
+  opacity: 0.9;
+}
+.w-moneta-quick .mq-type.on {
+  opacity: 1;
+  background: color-mix(in srgb, currentColor 14%, transparent);
+  font-weight: 600;
+}
+.w-moneta-quick .mq-amount {
+  width: 100%;
+  border: 0;
+  border-bottom: 1px solid color-mix(in srgb, currentColor 25%, transparent);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: 26px;
+  font-weight: 600;
+  text-align: right;
+  padding: 2px 2px 4px;
+  outline: none;
+}
+.w-moneta-quick .mq-amount:focus {
+  border-bottom-color: var(--accent, #e77b3f);
+}
+.w-moneta-quick .mq-category,
+.w-moneta-quick .mq-note {
+  width: 100%;
+  border: 1px solid color-mix(in srgb, currentColor 18%, transparent);
+  border-radius: 8px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: 12px;
+  padding: 5px 8px;
+  outline: none;
+}
+.w-moneta-quick .mq-note {
+  opacity: 0.85;
+}
+.w-moneta-quick .mq-category:focus,
+.w-moneta-quick .mq-note:focus {
+  border-color: var(--accent, #e77b3f);
+}
+.w-moneta-quick .mq-category option {
+  color: #1a1208;
+  background: #f1f0eb;
+}
+.w-moneta-quick .mq-add {
+  border: 0;
+  border-radius: 9px;
+  background: var(--accent, #e77b3f);
+  color: #1a1208;
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 700;
+  padding: 7px 0;
+  cursor: pointer;
+  transition: filter 0.15s ease;
+}
+.w-moneta-quick .mq-add:hover {
+  filter: brightness(1.08);
+}
+.w-moneta-quick .mq-add:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.w-moneta-quick .mq-status {
+  min-height: 15px;
+  font-size: 11px;
+  opacity: 0.75;
+}
+.w-moneta-quick .mq-status.ok {
+  color: var(--green, #9eb39a);
+  opacity: 1;
+}
+.w-moneta-quick .mq-status.err {
+  color: var(--red, #cf938b);
+  opacity: 1;
+}

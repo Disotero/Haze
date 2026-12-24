@@ -49,6 +49,13 @@ const CAPABILITIES = {
     default: false,
     sensitive: true,
   },
+  localdb: {
+    label: "Локальные базы (Moneta, KnigaY)",
+    description:
+      "Читать категории и записывать быстрые операции в локальную базу Moneta, добавлять карточки в библиотеку KnigaY. Файлы только этих двух баз, схема проверяется при каждом обращении.",
+    default: false,
+    sensitive: false,
+  },
   settings: {
     label: "Изменение настроек",
     description: "Менять общие настройки Haze (обои, автозапуск и прочее). Свои настройки плагин меняет всегда.",
@@ -83,6 +90,11 @@ const ACTIONS = {
   "open:external": { cap: "external", sensitive: true },
   "browser:open": { cap: "external", sensitive: true },
   notify: { cap: "notify", sensitive: true },
+  "quickdb:status": { cap: "localdb", sensitive: false },
+  "quickdb:categories": { cap: "localdb", sensitive: false },
+  "quickdb:accounts": { cap: "localdb", sensitive: false },
+  "quickadd:moneta": { cap: "localdb", sensitive: false },
+  "quickadd:knigay": { cap: "localdb", sensitive: false },
   "settings:set": { cap: "settings", sensitive: true },
   "settings:entry": { cap: "settings", sensitive: true },
 };
@@ -184,6 +196,16 @@ function describeAction(action, params = {}) {
       return `Открыть сайт во встроенном браузере: ${clip(p.url)}`;
     case "notify":
       return `Уведомление: ${clip(p.title)}`;
+    case "quickdb:status":
+      return `Проверка баз Moneta/KnigaY (${clip(p.target || "all")})`;
+    case "quickdb:categories":
+      return `Чтение категорий Moneta (${clip(p.type || "все")})`;
+    case "quickdb:accounts":
+      return "Чтение счетов Moneta";
+    case "quickadd:moneta":
+      return `Быстрая операция Moneta: ${clip(p.type)} на ${clip(p.amount)} ₽`;
+    case "quickadd:knigay":
+      return `Быстрое добавление в KnigaY: «${clip(p.title)}»`;
     case "settings:set":
       return `Изменение настроек Haze (${Object.keys(p.patch || {}).join(", ") || "патч"})`;
     case "settings:entry":

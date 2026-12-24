@@ -184,6 +184,7 @@ let openWidget = null; // widget whose settings are folded out
 // (text/toggle/seg); values live in settings.plugins.<id>.<key>.
 
 let pluginList = await safe(window.cozy.plugins(), []);
+let capMeta = await safe(window.cozy.pluginCapabilities(), {});
 const BUILTIN_SETTINGS = new Set(Object.keys(WIDGET_SETTINGS));
 const pluginById = () => new Map(pluginList.filter((p) => !p.error).map((p) => [p.id, p]));
 
@@ -217,12 +218,45 @@ function renderPluginsPage() {
     return `<div class="wcard ${!p.error && s.widgets[p.id] ? "on" : ""}">
       <span class="wicon">${esc(p.icon || "▫")}</span>
       <span><b>${esc(p.name || p.id)}</b><small>${esc(parts.join(" · "))}</small></span>
-    </div>`;
+    </div>${permRows(p)}`;
   });
   $("#pluginList").innerHTML = rows.length
     ? rows.join("")
     : `<p class="hint">Плагинов пока нет — киньте папку с manifest.json в папку плагинов ниже.</p>`;
 }
+
+/**
+ * Capability grant switches for one plugin: only the capabilities its
+ * manifest declares (p.permissions). The grant lives in
+ * settings.pluginPermissions.<id>; the broker enforces it in main — this UI
+ * is a convenience. Unclaimed defaults still apply (network is ON).
+ */
+function permRows(p) {
+  if (p.error || !Array.isArray(p.permissions) || !p.permissions.length) return "";
+  const grants = s.pluginPermissions?.[p.id] || {};
+  const rows = p.permissions.map((name) => {
+    const cap = capMeta[name];
+    if (!cap) return "";
+    const on = grants[name] ?? cap.default;
+    return `<label class="row perm"><span>${esc(cap.label)}<small>${esc(cap.description)}</small></span>
+      <input type="checkbox" class="switch" data-perm="${esc(p.id)}" data-cap="${esc(name)}" ${on ? "checked" : ""} /></label>`;
+  });
+  return rows.length ? `<div class="perm-list">${rows.join("")}</div>` : "";
+}
+
+$("#pluginList").addEventListener("change", async (e) => {
+  const t = e.target.closest("[data-perm]");
+  if (!t) return;
+  try {
+    const id = t.dataset.perm;
+    const current = s.pluginPermissions?.[id] || {};
+    const next = await window.cozy.setPluginPermissions(id, { ...current, [t.dataset.cap]: t.checked });
+    s.pluginPermissions = next || s.pluginPermissions;
+  } catch (err) {
+    t.checked = !t.checked; // revert the switch, the denial stays visible
+    console.error("[permissions]", err);
+  }
+});
 
 $("#openPlugins").onclick = () => window.cozy.openPluginsFolder();
 $("#rescanPlugins").onclick = () => {

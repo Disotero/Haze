@@ -44,6 +44,7 @@ const { createPluginNet, validateRequest: validateNetRequest, fetchText } = requ
 const { createBroker, brokerSenderAllowed } = require("./plugin-broker");
 const { createPluginContext } = require("./plugin-context");
 const { CAPABILITIES, normalizeGrants } = require("./plugin-capabilities");
+const quickdb = require("./quickdb.js");
 
 const RENDERER = path.join(__dirname, "..", "renderer");
 const PRELOAD = path.join(__dirname, "..", "preload.js");
@@ -1898,6 +1899,16 @@ async function brokerExecute(action, params) {
       return openBrowserUrl(p.url);
     case "notify":
       return showNotification(p);
+    case "quickdb:status":
+      return quickdb.status(app.getPath("appData"), p.target);
+    case "quickdb:categories":
+      return quickdb.monetaCategories(app.getPath("appData"), p.type);
+    case "quickdb:accounts":
+      return quickdb.monetaAccounts(app.getPath("appData"));
+    case "quickadd:moneta":
+      return quickdb.monetaAdd(app.getPath("appData"), p);
+    case "quickadd:knigay":
+      return quickdb.knigayAdd(app.getPath("appData"), p);
     case "settings:set":
       return applySettingsPatch(p.patch);
     case "settings:entry":

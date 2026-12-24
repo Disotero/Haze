@@ -13,15 +13,22 @@ const {
   describeAction,
 } = require("../src/main/plugin-capabilities");
 
-test("defaults: network on for backward compat, every sensitive capability off", () => {
+test("defaults: network on for compat, localdb quiet-but-off, every sensitive capability off", () => {
   const g = defaultGrants();
   assert.strictEqual(g.network, true);
   for (const name of CAPABILITY_NAMES) {
     if (name === "network") continue;
     assert.strictEqual(g[name], false, name);
-    assert.strictEqual(CAPABILITIES[name].sensitive, true, name);
   }
   assert.strictEqual(CAPABILITIES.network.sensitive, false);
+  // localdb: no per-action dialog (a quick-add widget must stay quick), but
+  // it is OFF until the user explicitly grants it.
+  assert.strictEqual(CAPABILITIES.localdb.sensitive, false);
+  assert.strictEqual(CAPABILITIES.localdb.default, false);
+  for (const name of CAPABILITY_NAMES) {
+    if (name === "network" || name === "localdb") continue;
+    assert.strictEqual(CAPABILITIES[name].sensitive, true, name);
+  }
 });
 
 test("normalizeGrants coerces to booleans, drops unknown keys, fills missing ones", () => {
@@ -45,6 +52,10 @@ test("action → capability mapping and sensitivity", () => {
   assert.strictEqual(capabilityForAction("open:external"), "external");
   assert.strictEqual(capabilityForAction("notify"), "notify");
   assert.strictEqual(capabilityForAction("settings:set"), "settings");
+  for (const a of ["quickdb:status", "quickdb:categories", "quickdb:accounts", "quickadd:moneta", "quickadd:knigay"]) {
+    assert.strictEqual(capabilityForAction(a), "localdb", a);
+    assert.strictEqual(isSensitiveAction(a), false, a);
+  }
   assert.strictEqual(capabilityForAction("nope:nothing"), null);
   assert.strictEqual(isSensitiveAction("plugin:request"), false);
   assert.strictEqual(isSensitiveAction("system:power"), true);

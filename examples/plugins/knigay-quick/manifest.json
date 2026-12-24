@@ -1,0 +1,27 @@
+{
+  "id": "knigay-quick",
+  "name": "KnigaY: быстрое добавление",
+  "description": "Печатаете название — варианты из каталогов — выбрали, и произведение в библиотеке KnigaY",
+  "version": "1.0.0",
+  "author": "Haze",
+  "haze": ">=0.5",
+  "icon": "＋",
+  "permissions": ["network", "localdb"],
+  "entry": "main.js",
+  "style": "style.css",
+  "defaults": { "defaultType": "movie" },
+  "settings": [
+    {
+      "type": "seg",
+      "key": "defaultType",
+      "label": "Тип по умолчанию",
+      "options": [
+        ["movie", "Фильм"],
+        ["series", "Сериал"],
+        ["anime", "Аниме"],
+        ["manga", "Манга"],
+        ["book", "Книга"]
+      ]
+    }
+  ]
+}

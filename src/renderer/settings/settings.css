@@ -826,6 +826,18 @@ input.bad {
   filter: grayscale(0.7);
   opacity: 0.7;
 }
+/* Grant switches declared by a plugin manifest (plugin capabilities). */
+.perm-list {
+  padding: 2px 12px 10px 54px;
+  border-bottom: 1px solid var(--line);
+}
+.perm-list > :last-child {
+  border-bottom: 0;
+}
+.perm-list .row.perm {
+  border-bottom: 1px dashed var(--line);
+  padding: 7px 0;
+}
 .wcard b {
   display: block;
   font-weight: 700;
