@@ -1,8 +1,8 @@
 /*
  * KnigaY Quick — native Haze widget styling.
  * Inherits palette, light/dark theme, font and glass appearance from Haze.
- * Neutral theme-keyed surfaces (--w-control/--w-solid/--w-card); core tokens
- * --ink/--ink-soft/--glass-edge/--shadow/--radius/--ease for text and edges.
+ * Neutral theme-keyed controls/overlays (--w-control/--w-solid); card glass,
+ * halo and edges fully core-owned for parity with built-ins.
  * Accent only for the app icon and status, never for fills. Scoped to plugin.
  */
 
@@ -15,14 +15,12 @@
   --w-control: rgba(20, 20, 24, 0.06);
   --w-control-hover: rgba(20, 20, 24, 0.11);
   --w-solid: rgba(250, 250, 252, 0.94);
-  --w-card: rgba(255, 255, 255, 0.6);
 }
 
 :root[data-theme="dark"] .w-knigay-quick {
   --w-control: rgba(255, 255, 255, 0.07);
   --w-control-hover: rgba(255, 255, 255, 0.13);
   --w-solid: rgba(22, 22, 27, 0.92);
-  --w-card: rgba(16, 18, 27, 0.55);
 }
 
 :root[data-glass="tiles"] .w-knigay-quick {
@@ -38,9 +36,8 @@
   min-width: 0;
   padding: 15px 16px 13px;
   color: var(--ink);
-  /* Нейтральный tint карточки (прозрачность как у ядра); border/radius/shadow
-     и blur — Haze. В clear/tiles режимах правило ядра сильнее и сохраняет свой вид. */
-  background: var(--w-card);
+  /* Фон, свечение текста, border/radius/shadow и blur — полностью ядро
+     (.glass 72% + halo text-shadow), один-в-один как у встроенных виджетов. */
   /* Высота по содержимому: результаты живут во всплывающей панели (.kq-pop),
      а не в зарезервированном пустом месте внутри карточки. */
 }
@@ -127,7 +124,8 @@
   border: 0;
   border-radius: 999px;
   background: var(--w-control);
-  color: var(--ink-soft);
+  /* Яркий текст как у встроенных подписей; выбор отличает заливка+кольцо. */
+  color: var(--ink);
   font: inherit;
   font-size: 11.5px;
   font-weight: 700;
@@ -178,8 +176,8 @@
 }
 
 .w-knigay-quick .kq-query::placeholder {
-  color: var(--ink-soft);
-  opacity: .9;
+  color: var(--ink);
+  opacity: .5;
 }
 
 .w-knigay-quick .kq-query:focus {
