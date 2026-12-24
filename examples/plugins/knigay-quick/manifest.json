@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "author": "Haze",
   "haze": ">=0.5",
-  "icon": "＋",
+  "icon": "📚",
   "permissions": ["network", "localdb"],
   "entry": "main.js",
   "style": "style.css",

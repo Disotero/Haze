@@ -41,6 +41,16 @@ export default function knigayQuick(ctx) {
   const esc = (s) =>
     String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 
+  // Причина сетевого сбоя — коротко и честно (таймаут, TLS, статус),
+  // чтобы было видно ЧТО не работает, а не безликое «сеть недоступна».
+  const shortErr = (m) =>
+    String(m || "")
+      .replace(/^plugin:broker: /, "")
+      .replace(/^plugin:request: /, "")
+      .replace(/^quickadd:knigay: /, "")
+      .slice(0, 64);
+  const netErr = (e) => (/разрешени/i.test(e.message) ? e.message : `Сеть: ${shortErr(e.message) || "не отвечает"}`);
+
   function status(text, cls = "") {
     statusEl.textContent = text || "";
     statusEl.className = `kq-status ${cls}`;
@@ -132,7 +142,7 @@ export default function knigayQuick(ctx) {
       } catch (e) {
         if (my !== seq) return;
         resultsEl.innerHTML = "";
-        status(/разрешени/i.test(e.message) ? e.message : "Сеть недоступна — попробуйте ещё раз", "err");
+        status(netErr(e), "err");
       }
     }, 450);
   }
@@ -155,7 +165,7 @@ export default function knigayQuick(ctx) {
       queryEl.value = "";
       status(`«${item.title}» — в библиотеке ✓`, "ok");
     } catch (e) {
-      status(e.message.replace(/^plugin:broker: /, "").replace(/^quickadd:knigay: /, ""), "err");
+      status(shortErr(e.message), "err");
     } finally {
       busy = false;
     }
