@@ -1,9 +1,10 @@
 // KnigaY: быстрое добавление — печатаете название, выбираете вариант из
 // каталога, карточка уходит в библиотеку KnigaY (статус «Хочу»). Поиск —
-// через сетевой мост Haze по публичным каталогам (Cinemeta для фильмов и
-// сериалов, Jikan для аниме и манги, OpenLibrary для книг), запись — через
-// брокер (гранты «Сеть» и «Локальные базы»). Обложка берётся из ответа
-// каталога: KnigaY умеет показывать http(s)-обложки напрямую.
+// через сетевой мост Haze по публичным каталогам с запасными провайдерами:
+// фильмы/сериалы/игры — IMDb suggestion (запасной Cinemeta), аниме/манга —
+// AniList GraphQL (запасной Jikan), книги — OpenLibrary. Обложки берутся
+// из ответа каталога: их хосты доступны даже там, где API-хосты блокируются.
+// Запись — через брокер (гранты «Сеть» и «Локальные базы»).
 
 const TYPES = [
   { key: "movie", label: "Фильм" },
@@ -11,6 +12,7 @@ const TYPES = [
   { key: "anime", label: "Аниме" },
   { key: "manga", label: "Манга" },
   { key: "book", label: "Книга" },
+  { key: "game", label: "Игра" },
 ];
 
 export default function knigayQuick(ctx) {
@@ -84,8 +86,79 @@ export default function knigayQuick(ctx) {
   }
 
   // Каталоги публичные, ключей не требуется. Таймауты — щедрые, но конечные.
+  //
+  // Порядок провайдеров подобран по живой доступности сетей (у части
+  // провайдеров TCP до API-хостов блокируется — см. диагностик у ниже):
+  //   фильмы/сериалы/игры: IMDb suggestion → запасной Cinemeta;
+  //   аниме/манга:         AniList GraphQL → запасной Jikan;
+  //   книги:               OpenLibrary.
+  // Постер берётся из ответа каталога: хосты картинок (m.media-amazon.com,
+  // s4.anilist.co, covers.openlibrary.org) доступны, даже когда API заблокирован.
+
+  const IMDb_Q_RU = {
+    feature: "фильм",
+    "TV movie": "тв-фильм",
+    "TV series": "сериал",
+    "TV mini series": "мини-сериал",
+    short: "короткометражка",
+    "TV short": "тв-короткометражка",
+    video: "видео",
+    "video game": "игра",
+  };
+  const IMDb_Q_FOR_TYPE = {
+    movie: new Set(["feature", "TV movie", "short", "TV short", "video"]),
+    series: new Set(["TV series", "TV mini series"]),
+    game: new Set(["video game"]),
+  };
+
+  /** IMDb suggestion: один поиск покрывает фильмы, сериалы и игры. */
+  async function searchImdb(q, filter) {
+    const res = await ctx.plugin.request(`https://v2.sg.media-imdb.com/suggestion/${encodeURIComponent(q[0].toLowerCase())}/${encodeURIComponent(q)}.json`, { timeout: 15000 });
+    if (!res.ok) throw new Error(`catalog ${res.status}`);
+    const data = await res.json();
+    return (data.d || [])
+      .filter((x) => !filter || filter.has(x.q))
+      .slice(0, 6)
+      .map((x) => ({
+        title: x.l,
+        meta: [x.y, IMDb_Q_RU[x.q] || x.q].filter(Boolean).join(" · "),
+        year: x.y || null,
+        cover: x.i?.imageUrl || "",
+        provider: "cinemeta", // id — в пространстве imdb/tt, как у Cinemeta
+        externalId: String(x.id || ""),
+        sourceUrl: x.id ? `https://www.imdb.com/title/${x.id}/` : "",
+      }));
+  }
+
+  /** AniList GraphQL: аниме и манга с обложками, без ключей. */
+  async function searchAniList(mediaType, q) {
+    const res = await ctx.plugin.request("https://graphql.anilist.co", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Accept: "application/json" },
+      body: JSON.stringify({
+        query:
+          "query ($search: String, $type: MediaType) { Page(perPage: 6) { media(search: $search, type: $type) { id title { romaji english } seasonYear format coverImage { medium } siteUrl } } }",
+        variables: { search: q, type: mediaType },
+      }),
+      timeout: 15000,
+    });
+    if (!res.ok) throw new Error(`catalog ${res.status}`);
+    const data = await res.json();
+    return (data.data?.Page?.media || []).slice(0, 6).map((m) => ({
+      title: m.title?.romaji || m.title?.english || "",
+      meta: [m.seasonYear, m.format].filter(Boolean).join(" · "),
+      year: m.seasonYear || null,
+      cover: m.coverImage?.medium || "",
+      provider: null, // id AniList ≠ id MAL: без провайдера, обложка уже в карточке
+      externalId: "",
+      sourceUrl: m.siteUrl || "",
+    }));
+  }
+
   async function searchCinemeta(kind, q) {
-    const res = await ctx.plugin.request(`https://v3-cinemeta.strem.io/search/${encodeURIComponent(kind)}/${encodeURIComponent(q)}.json`, { timeout: 15000 });
+    // Формат как у самого KnigaY: /catalog/{тип}/top/search={запрос}.json.
+    // Старый путь /search/{тип}/{запрос}.json теперь отдаёт 404.
+    const res = await ctx.plugin.request(`https://v3-cinemeta.strem.io/catalog/${encodeURIComponent(kind)}/top/search=${encodeURIComponent(q)}.json`, { timeout: 15000 });
     if (!res.ok) throw new Error(`catalog ${res.status}`);
     const data = await res.json();
     return (data.metas || []).slice(0, 6).map((m) => ({
@@ -129,6 +202,35 @@ export default function knigayQuick(ctx) {
     }));
   }
 
+  /**
+   * Поиск с запасными провайдерами: основной → запасной. Список пуст или
+   * транспорт упал — пробуем следующий; если всё молчит — честная ошибка
+   * с последней причиной. Пустой результат НЕ считается сбоем: поиск
+   * ответил «ничего нет» — показываем «Ничего не нашлось».
+   */
+  async function searchWithFallbacks(type, q) {
+    const chains = {
+      movie: [() => searchImdb(q, IMDb_Q_FOR_TYPE.movie), () => searchCinemeta("movie", q)],
+      series: [() => searchImdb(q, IMDb_Q_FOR_TYPE.series), () => searchCinemeta("series", q)],
+      game: [() => searchImdb(q, IMDb_Q_FOR_TYPE.game)],
+      anime: [() => searchAniList("ANIME", q), () => searchJikan("anime", q)],
+      manga: [() => searchAniList("MANGA", q), () => searchJikan("manga", q)],
+      book: [() => searchBooks(q)],
+    }[type] || [];
+    let lastError = null;
+    for (const tryProvider of chains) {
+      try {
+        const list = await tryProvider();
+        if (list.length) return list;
+        lastError = null; // провайдер ответил «пусто» — это не сбой
+      } catch (e) {
+        lastError = e;
+      }
+    }
+    if (lastError) throw lastError;
+    return [];
+  }
+
   // Свежий поиск: с дебаунсом на печатание и отсечением устаревших ответов.
   function search(q) {
     clearTimeout(timer);
@@ -136,7 +238,7 @@ export default function knigayQuick(ctx) {
       const my = ++seq;
       paintSearching();
       try {
-        const list = type === "book" ? await searchBooks(q) : type === "anime" || type === "manga" ? await searchJikan(type, q) : await searchCinemeta(type, q);
+        const list = await searchWithFallbacks(type, q);
         if (my !== seq) return;
         paintResults(list);
       } catch (e) {
