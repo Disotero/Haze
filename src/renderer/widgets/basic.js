@@ -322,10 +322,10 @@ export function weatherWidget(ctx) {
     $(el, ".city").textContent = `${ctx.weather.city || ""} · ощущается ${deg(ctx.weather.feels)}`;
     $(el, ".glyph").innerHTML = weatherGlyph(ctx.weather.kind, ctx.weather.isDay);
     $(el, ".facts").innerHTML = `
-      <span>💧 <b>${num(ctx.weather.humidity) ? ctx.weather.humidity + "%" : "—"}</b></span>
-      <span>💨 <b>${num(ctx.weather.wind) ? ctx.weather.wind.toFixed(1) + " м/с" : "—"}</b></span>
-      <span>↑ <b>${deg(ctx.weather.max)}</b> ↓ <b>${deg(ctx.weather.min)}</b></span>
-      <span>☀ <b>${esc(ctx.weather.sunrise || "—")}</b>–<b>${esc(ctx.weather.sunset || "—")}</b></span>`;
+      <span title="Влажность">${icons.humidity}<b>${num(ctx.weather.humidity) ? ctx.weather.humidity + "%" : "—"}</b></span>
+      <span title="Скорость ветра">${icons.wind}<b>${num(ctx.weather.wind) ? ctx.weather.wind.toFixed(1) + " м/с" : "—"}</b></span>
+      <span title="Максимум и минимум за день">↑ <b>${deg(ctx.weather.max)}</b> ↓ <b>${deg(ctx.weather.min)}</b></span>
+      <span title="Восход и закат">${icons.daylight}<b>${esc(ctx.weather.sunrise || "—")}–${esc(ctx.weather.sunset || "—")}</b></span>`;
   }
   return { el, update, column: "right" };
 }

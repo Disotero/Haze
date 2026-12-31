@@ -4,13 +4,17 @@
    palette in theme.css, so each palette gives its own accent. */
 
 :root {
-  --ground: var(--wp-4);
-  --surface: color-mix(in srgb, var(--ink) 4%, var(--wp-4));
-  --raised: color-mix(in srgb, var(--ink) 8%, var(--wp-4));
-  --active: color-mix(in srgb, var(--ink) 11%, var(--wp-4));
-  --line: color-mix(in srgb, var(--ink) 10%, var(--wp-4));
-  --control: color-mix(in srgb, var(--ink) 22%, var(--wp-4));
-  --muted: color-mix(in srgb, var(--ink) 84%, var(--wp-4));
+  --ground: color-mix(in srgb, var(--wp-4) 31%, #f8f9fa);
+  --surface: #fff;
+  --rail: color-mix(in srgb, var(--wp-4) 54%, #edf0f2);
+  --raised: color-mix(in srgb, var(--ink) 7%, var(--surface));
+  --active: color-mix(in srgb, var(--accent) 17%, var(--rail));
+  --line: color-mix(in srgb, var(--ink) 15%, var(--surface));
+  --control: color-mix(in srgb, var(--ink) 34%, var(--surface));
+  --muted: color-mix(in srgb, var(--ink) 83%, var(--surface));
+  /* The wallpaper accent can be pastel. Give controls their own contrast. */
+  --action: color-mix(in srgb, var(--accent) 57%, #0c1519);
+  --danger: #ac253d;
   --on-accent: #fff;
   --radius: 10px;
   --radius-control: 7px;
@@ -24,11 +28,14 @@
   /* Dark palettes: a near-black ground tinted by the palette. */
   --ground: color-mix(in srgb, var(--wp-4) 55%, #0b0b0d);
   --surface: color-mix(in srgb, var(--ink) 5%, var(--ground));
+  --rail: var(--surface);
   --raised: color-mix(in srgb, var(--ink) 9%, var(--ground));
   --active: color-mix(in srgb, var(--ink) 13%, var(--ground));
   --line: color-mix(in srgb, var(--ink) 11%, var(--ground));
   --control: color-mix(in srgb, var(--ink) 24%, var(--ground));
   --muted: color-mix(in srgb, var(--ink) 77%, var(--ground));
+  --action: color-mix(in srgb, var(--accent) 78%, #fff);
+  --danger: #ff91a2;
   --on-accent: #111;
   color-scheme: dark;
 }
@@ -64,7 +71,7 @@ select {
   outline: none;
 }
 :focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--action);
   outline-offset: 2px;
 }
 
@@ -119,7 +126,7 @@ aside {
   gap: 14px;
   min-height: 0;
   padding: 16px 12px;
-  background: var(--surface);
+  background: var(--rail);
   border-right: 1px solid var(--line);
   -webkit-app-region: drag;
 }
@@ -243,8 +250,9 @@ nav button:hover {
 }
 nav button.active {
   background: var(--active);
-  box-shadow: inset 3px 0 currentColor;
+  box-shadow: inset 3px 0 var(--action);
   color: var(--ink);
+  font-weight: 700;
 }
 nav button i {
   display: grid;
@@ -368,7 +376,7 @@ h3 {
 @keyframes flash {
   0%,
   40% {
-    background: color-mix(in srgb, var(--accent) 16%, transparent);
+    background: color-mix(in srgb, var(--action) 16%, transparent);
   }
 }
 .actions {
@@ -401,7 +409,7 @@ kbd {
   padding: 0 16px;
   border: 0;
   border-radius: var(--radius-control);
-  background: var(--accent);
+  background: var(--action);
   color: var(--on-accent);
   font-weight: 700;
   white-space: nowrap;
@@ -409,7 +417,7 @@ kbd {
   transition: filter 0.15s;
 }
 .btn:hover {
-  filter: brightness(1.08);
+  filter: brightness(0.94);
 }
 .btn.ghost {
   background: var(--raised);
@@ -422,8 +430,8 @@ kbd {
 }
 .btn.danger {
   background: transparent;
-  color: #e5566f;
-  border: 1px solid color-mix(in srgb, #e5566f 45%, transparent);
+  color: var(--danger);
+  border: 1px solid color-mix(in srgb, var(--danger) 45%, transparent);
 }
 .btn.danger:hover {
   background: color-mix(in srgb, #e5566f 12%, transparent);
@@ -456,7 +464,7 @@ input::placeholder {
 input[type="text"]:focus-visible,
 input[type="url"]:focus-visible,
 select:focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--action);
   outline-offset: 0;
   border-color: transparent;
 }
@@ -493,9 +501,10 @@ input.bad {
   color: var(--ink);
 }
 .seg button.on {
-  background: var(--ground);
+  background: var(--surface);
   color: var(--ink);
-  border-color: var(--line);
+  border-color: var(--control);
+  font-weight: 700;
 }
 .seg.small button {
   height: 26px;
@@ -531,9 +540,10 @@ input.bad {
   transition: transform 0.2s var(--ease);
 }
 .switch:checked {
-  background: var(--accent);
+  background: var(--action);
 }
 .switch:checked::after {
+  background: var(--on-accent);
   transform: translateX(16px);
 }
 .switch:disabled {
@@ -561,7 +571,7 @@ input.bad {
   background: var(--active);
 }
 .swatches button.on {
-  border: 2px solid var(--accent);
+  border: 2px solid var(--action);
   padding: 0 11px 0 5px;
 }
 .swatches i {
@@ -598,7 +608,7 @@ input.bad {
   background: var(--active);
 }
 .fonts button.on {
-  border: 2px solid var(--accent);
+  border: 2px solid var(--action);
   padding: 9px 13px;
 }
 
@@ -711,8 +721,8 @@ input.bad {
   border-color: var(--control);
 }
 .we-item.on {
-  border-color: var(--accent);
-  box-shadow: inset 0 0 0 2px var(--accent);
+  border-color: var(--action);
+  box-shadow: inset 0 0 0 2px var(--action);
 }
 .we-item img {
   position: absolute;
@@ -748,7 +758,7 @@ input.bad {
   font-weight: 700;
 }
 .we-badge.own {
-  background: var(--accent);
+  background: var(--action);
   color: var(--on-accent);
 }
 
@@ -769,7 +779,7 @@ input.bad {
   transition: border-color 0.15s;
 }
 .preset:hover {
-  border-color: var(--accent);
+  border-color: var(--action);
 }
 .preset .mini {
   position: relative;
@@ -870,7 +880,7 @@ input.bad {
   color: var(--ink);
 }
 .wgear.on {
-  color: var(--accent);
+  color: var(--action);
   transform: rotate(60deg);
 }
 .wgear svg {
@@ -915,7 +925,7 @@ input.bad {
   cursor: pointer;
 }
 .results button:hover {
-  border-color: var(--accent);
+  border-color: var(--action);
 }
 .results small {
   color: var(--muted);
@@ -971,7 +981,7 @@ input.bad {
 .toast::before {
   content: "✓";
   margin-right: 7px;
-  color: var(--accent);
+  color: var(--action);
   font-weight: 800;
 }
 .toast.on {

@@ -33,7 +33,8 @@
   --glass: rgba(236, 246, 240, 0.5);
   --glass-strong: rgba(240, 249, 244, 0.72);
   --glass-edge: rgba(255, 255, 255, 0.6);
-  --ink: #24453a;\n  --ink-soft: #486a5e;
+  --ink: #24453a;
+  --ink-soft: #486a5e;
   --accent: #4f9277;
   --accent-2: #e59b93;
   --track: rgba(36, 69, 58, 0.14);
@@ -47,7 +48,8 @@
   --glass: rgba(22, 40, 35, 0.5);
   --glass-strong: rgba(24, 44, 38, 0.74);
   --glass-edge: rgba(255, 255, 255, 0.1);
-  --ink: #e4f2eb;\n  --ink-soft: #b7cfc5;
+  --ink: #e4f2eb;
+  --ink-soft: #b7cfc5;
   --accent: #8fd3b2;
   --accent-2: #f0aaa1;
   --track: rgba(228, 242, 235, 0.14);
@@ -62,7 +64,8 @@
   --glass: rgba(255, 249, 244, 0.5);
   --glass-strong: rgba(255, 250, 246, 0.74);
   --glass-edge: rgba(255, 255, 255, 0.7);
-  --ink: #5b4a42;\n  --ink-soft: #7e695f;
+  --ink: #5b4a42;
+  --ink-soft: #7e695f;
   --accent: #c98a6d;
   --accent-2: #8fa67f;
   --track: rgba(120, 92, 74, 0.16);
@@ -76,7 +79,8 @@
   --glass: rgba(52, 42, 38, 0.5);
   --glass-strong: rgba(56, 45, 41, 0.76);
   --glass-edge: rgba(255, 255, 255, 0.1);
-  --ink: #efe2d8;\n  --ink-soft: #cbbaaf;
+  --ink: #efe2d8;
+  --ink-soft: #cbbaaf;
   --accent: #e0a085;
   --accent-2: #b9c7a9;
   --track: rgba(239, 226, 216, 0.14);
@@ -91,7 +95,8 @@
   --glass: rgba(246, 243, 253, 0.5);
   --glass-strong: rgba(248, 245, 254, 0.74);
   --glass-edge: rgba(255, 255, 255, 0.7);
-  --ink: #3f3763;\n  --ink-soft: #655c8a;
+  --ink: #3f3763;
+  --ink-soft: #655c8a;
   --accent: #7f6fc4;
   --accent-2: #e58fae;
   --track: rgba(63, 55, 99, 0.14);
@@ -105,7 +110,8 @@
   --glass: rgba(34, 30, 56, 0.52);
   --glass-strong: rgba(36, 32, 60, 0.76);
   --glass-edge: rgba(255, 255, 255, 0.1);
-  --ink: #ebe7fb;\n  --ink-soft: #c1bbdf;
+  --ink: #ebe7fb;
+  --ink-soft: #c1bbdf;
   --accent: #b4a6f2;
   --accent-2: #f2a6c2;
   --track: rgba(235, 231, 251, 0.14);
@@ -120,7 +126,8 @@
   --glass: rgba(255, 245, 248, 0.5);
   --glass-strong: rgba(255, 247, 250, 0.74);
   --glass-edge: rgba(255, 255, 255, 0.7);
-  --ink: #5a3442;\n  --ink-soft: #835766;
+  --ink: #5a3442;
+  --ink-soft: #835766;
   --accent: #d96b8f;
   --accent-2: #6fa8c8;
   --track: rgba(90, 52, 66, 0.14);
@@ -134,7 +141,8 @@
   --glass: rgba(52, 30, 40, 0.52);
   --glass-strong: rgba(58, 33, 45, 0.76);
   --glass-edge: rgba(255, 255, 255, 0.1);
-  --ink: #f6e3ea;\n  --ink-soft: #d6b4c2;
+  --ink: #f6e3ea;
+  --ink-soft: #d6b4c2;
   --accent: #f19ab8;
   --accent-2: #9cc9e4;
   --track: rgba(246, 227, 234, 0.14);
@@ -149,7 +157,8 @@
   --glass: rgba(240, 248, 253, 0.5);
   --glass-strong: rgba(244, 250, 254, 0.74);
   --glass-edge: rgba(255, 255, 255, 0.7);
-  --ink: #1f3d55;\n  --ink-soft: #45667f;
+  --ink: #1f3d55;
+  --ink-soft: #45667f;
   --accent: #2f86c0;
   --accent-2: #e48f45;
   --track: rgba(31, 61, 85, 0.14);
@@ -163,7 +172,8 @@
   --glass: rgba(16, 34, 50, 0.52);
   --glass-strong: rgba(18, 38, 56, 0.76);
   --glass-edge: rgba(255, 255, 255, 0.1);
-  --ink: #e2f0fa;\n  --ink-soft: #afcadd;
+  --ink: #e2f0fa;
+  --ink-soft: #afcadd;
   --accent: #6fc0f0;
   --accent-2: #f2b47a;
   --track: rgba(226, 240, 250, 0.14);
@@ -178,7 +188,8 @@
   --glass: rgba(255, 246, 238, 0.5);
   --glass-strong: rgba(255, 248, 242, 0.74);
   --glass-edge: rgba(255, 255, 255, 0.7);
-  --ink: #5b3427;\n  --ink-soft: #845748;
+  --ink: #5b3427;
+  --ink-soft: #845748;
   --accent: #e3683f;
   --accent-2: #8f74d1;
   --track: rgba(91, 52, 39, 0.14);
@@ -192,7 +203,8 @@
   --glass: rgba(52, 30, 30, 0.52);
   --glass-strong: rgba(58, 34, 33, 0.76);
   --glass-edge: rgba(255, 255, 255, 0.1);
-  --ink: #fbe6dc;\n  --ink-soft: #dbb9ab;
+  --ink: #fbe6dc;
+  --ink-soft: #dbb9ab;
   --accent: #ff9a6e;
   --accent-2: #b9a3f0;
   --track: rgba(251, 230, 220, 0.14);
@@ -207,7 +219,8 @@
   --glass: rgba(240, 251, 246, 0.5);
   --glass-strong: rgba(244, 252, 249, 0.74);
   --glass-edge: rgba(255, 255, 255, 0.7);
-  --ink: #1f4a3d;\n  --ink-soft: #467364;
+  --ink: #1f4a3d;
+  --ink-soft: #467364;
   --accent: #24a07a;
   --accent-2: #e6a92e;
   --track: rgba(31, 74, 61, 0.14);
@@ -221,7 +234,8 @@
   --glass: rgba(14, 40, 33, 0.52);
   --glass-strong: rgba(16, 44, 37, 0.76);
   --glass-edge: rgba(255, 255, 255, 0.1);
-  --ink: #def7ee;\n  --ink-soft: #abd5c7;
+  --ink: #def7ee;
+  --ink-soft: #abd5c7;
   --accent: #5fe0b5;
   --accent-2: #f5cd6e;
   --track: rgba(222, 247, 238, 0.14);
@@ -236,7 +250,8 @@
   --glass: rgba(250, 244, 237, 0.52);
   --glass-strong: rgba(251, 246, 240, 0.76);
   --glass-edge: rgba(255, 255, 255, 0.7);
-  --ink: #4a3426;\n  --ink-soft: #735949;
+  --ink: #4a3426;
+  --ink-soft: #735949;
   --accent: #9a6440;
   --accent-2: #6f8f6a;
   --track: rgba(74, 52, 38, 0.15);
@@ -250,7 +265,8 @@
   --glass: rgba(44, 32, 25, 0.55);
   --glass-strong: rgba(48, 35, 27, 0.78);
   --glass-edge: rgba(255, 255, 255, 0.1);
-  --ink: #f0e2d4;\n  --ink-soft: #ccb5a2;
+  --ink: #f0e2d4;
+  --ink-soft: #ccb5a2;
   --accent: #d7a072;
   --accent-2: #a9c39d;
   --track: rgba(240, 226, 212, 0.14);
@@ -265,7 +281,8 @@
   --glass: rgba(246, 244, 255, 0.5);
   --glass-strong: rgba(248, 246, 255, 0.76);
   --glass-edge: rgba(255, 255, 255, 0.7);
-  --ink: #2a2153;\n  --ink-soft: #544b84;
+  --ink: #2a2153;
+  --ink-soft: #544b84;
   --accent: #6a4cff;
   --accent-2: #f23fa8;
   --track: rgba(42, 33, 83, 0.14);
@@ -279,7 +296,8 @@
   --glass: rgba(14, 10, 38, 0.55);
   --glass-strong: rgba(18, 13, 46, 0.78);
   --glass-edge: rgba(140, 120, 255, 0.22);
-  --ink: #ece8ff;\n  --ink-soft: #beb6e6;
+  --ink: #ece8ff;
+  --ink-soft: #beb6e6;
   --accent: #8f7bff;
   --accent-2: #ff5cc8;
   --track: rgba(236, 232, 255, 0.14);
@@ -294,7 +312,8 @@
   --glass: rgba(250, 250, 250, 0.55);
   --glass-strong: rgba(252, 252, 252, 0.78);
   --glass-edge: rgba(255, 255, 255, 0.8);
-  --ink: #222222;\n  --ink-soft: #535353;
+  --ink: #222222;
+  --ink-soft: #535353;
   --accent: #3d3d3d;
   --accent-2: #8a8a8a;
   --track: rgba(0, 0, 0, 0.1);
@@ -308,7 +327,8 @@
   --glass: rgba(28, 28, 28, 0.55);
   --glass-strong: rgba(32, 32, 32, 0.78);
   --glass-edge: rgba(255, 255, 255, 0.1);
-  --ink: #f0f0f0;\n  --ink-soft: #bdbdbd;
+  --ink: #f0f0f0;
+  --ink-soft: #bdbdbd;
   --accent: #8a8f98;
   --accent-2: #6b6b6b;
   --track: rgba(255, 255, 255, 0.12);

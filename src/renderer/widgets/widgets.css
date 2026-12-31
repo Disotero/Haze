@@ -403,6 +403,9 @@ button {
   display: flex;
   justify-content: space-between;
   font-size: 11px;
+  /* Playback time arrives after the initial desktop layout. */
+  line-height: 16px;
+  min-height: 16px;
 }
 .w-player .controls {
   display: flex;
@@ -414,9 +417,13 @@ button {
 .w-player .controls .play {
   width: 46px;
   height: 46px;
-  background: var(--accent);
+  background: color-mix(in srgb, var(--accent) 60%, var(--ink));
   color: #fff;
-  box-shadow: 0 8px 18px -8px var(--accent);
+  box-shadow: none;
+}
+:root[data-theme="dark"] .w-player .controls .play {
+  color: var(--wp-4);
+  background: var(--accent);
 }
 .w-player .controls .play svg {
   width: 20px;
@@ -478,10 +485,26 @@ button {
 }
 .w-weather .facts {
   display: flex;
+  flex-wrap: wrap;
+  gap: 4px 8px;
   justify-content: space-between;
+  /* Keep the same bottom margin before and after the forecast loads. */
+  line-height: 18px;
+  min-height: 18px;
   margin-top: 12px;
   font-size: 12px;
   color: var(--ink-soft);
+}
+.w-weather .facts span {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  white-space: nowrap;
+}
+.w-weather .facts svg {
+  width: 14px;
+  height: 14px;
+  flex: none;
 }
 .w-weather .facts b {
   color: var(--ink);
