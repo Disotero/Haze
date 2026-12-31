@@ -23,10 +23,10 @@ const {
 // Settings maps a widget may write benignly (its own arrangement/data). Writing
 // these is not a privileged "settings" action, so built-in layout saves never
 // nag for confirmation even while plugins are enabled.
-const BENIGN_ENTRY_MAPS = new Set(["layout", "sizes", "scales", "dateNotes", "plugins"]);
+const BENIGN_ENTRY_MAPS = new Set(["layout", "sizes", "scales", "dateNotes", "plugins", "widgetDisplays"]);
 // Top-level settings keys that affect the system / whole app. A settings:set
 // patch touching any of these is sensitive; anything else is benign widget data.
-const SYSTEM_SETTINGS_KEYS = new Set(["autostart", "hideTaskbar", "hideDesktopIcons", "dnd", "gameMode", "wallpaper"]);
+const SYSTEM_SETTINGS_KEYS = new Set(["autostart", "hideTaskbar", "hideDesktopIcons", "dnd", "gameMode", "wallpaper", "displayMode"]);
 
 /**
  * Whether a BUILTIN call (no pluginId) from the widgets layer needs confirmation

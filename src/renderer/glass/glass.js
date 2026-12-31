@@ -2,7 +2,7 @@
 // window is hidden from screen capture (so it never blurs itself) and sits
 // right below the widgets window, which sends the shapes to cut out.
 import { WallSource } from "../shared/wallsource.js";
-import { roundedRect, alignToScreen, misaligned } from "../shared/clip.js";
+import { setDisplayOrigin, roundedRect, alignToScreen, misaligned } from "../shared/clip.js";
 import { safe } from "../shared/util.js";
 
 const backdropEl = document.getElementById("backdrop");
@@ -18,6 +18,12 @@ function clip(rects) {
 }
 
 let last = [];
+setDisplayOrigin(await window.cozy.getDisplays());
+window.cozy.onDisplays((info) => {
+  setDisplayOrigin(info);
+  align();
+  clip(last);
+});
 align();
 clip(last);
 addEventListener("resize", () => {

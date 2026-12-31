@@ -7,9 +7,12 @@ import * as extra from "./extra.js";
 import * as tools from "./tools.js";
 import * as feeds from "./feedwidgets.js";
 import { newsWidget } from "./news.js";
+import { newYearWidget, winterGlobeWidget } from "./winter.js";
 import { soundWidget } from "./viz.js";
 
 export function registerBuiltins(registry) {
+  registry.register("newYear", newYearWidget);
+  registry.register("winterGlobe", winterGlobeWidget);
   registry.register("profile", profileWidget);
   registry.register("worldClock", worldWidget);
   registry.register("bigClock", bigClockWidget);

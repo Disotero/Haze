@@ -1,0 +1,39 @@
+/* Winter widgets are opt-in. The greeting and illustrated globe are legible
+   independently of the user's wallpaper, palette and glass preset. */
+.w-newyear { width: 276px; }
+:root .widget.w-newyear > .glass {
+  padding: 18px 22px 19px;
+  color: #fff8e6;
+  background: #153f39;
+  text-shadow: none;
+  border-radius: 17px;
+}
+.ny-branch { width: 112px; height: auto; position: absolute; right: 0; top: 0; pointer-events: none; }
+.ny-title { font-size: 15px; line-height: 1.4; font-weight: 650; color: #d3ebe1; }
+.ny-days { display: block; font: 800 29px/1.35 var(--font-display); margin: 3px 0 1px; }
+.ny-time { font: 650 22px/1.2 "Segoe UI", sans-serif; font-variant-numeric: tabular-nums; color: #ffd895; }
+.celebrating .ny-days { font-size: 40px; margin-top: 6px; }
+.w-snowglobe { width: 216px; }
+:root .widget.w-snowglobe > .glass, :root .widget.w-snowglobe > .glass:hover {
+  background: transparent;
+  border: none;
+  box-shadow: none;
+  padding: 0;
+  overflow: visible;
+}
+.widget.w-snowglobe svg { display: block; width: 100%; height: auto; overflow: visible; }
+.w-snowglobe > .glass:focus-visible { outline: 2px solid var(--ink); outline-offset: -3px; }
+.globe-sphere { transform-origin: 112px 179px; }
+@keyframes snow-drift { to { transform: translate(0, 168px); } }
+@keyframes bowl-rock {
+  0%, 100% { transform: rotate(0); }
+  20% { transform: rotate(6deg); }
+  44% { transform: rotate(-5deg); }
+  67% { transform: rotate(3deg); }
+  83% { transform: rotate(-1.5deg); }
+}
+@media (prefers-reduced-motion: no-preference) {
+  :root:not([data-reduce-motion]) .globe-snow { animation: snow-drift 12s linear infinite; }
+  :root:not([data-reduce-motion]) .shaking .globe-sphere { animation: bowl-rock .85s ease-in-out; }
+  :root .winter-paused .globe-snow, :root .winter-paused .globe-sphere { animation-play-state: paused; }
+}

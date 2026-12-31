@@ -1,3 +1,4 @@
+import { displayMenu, moveWidget } from "../shared/displays.js";
 // The context menu of a widget: pin, size, home, photo options, hide.
 // Also the way back to the settings when there's no profile widget and the
 // tray is hidden with the taskbar. Extracted from widgets.js unchanged (A3).
@@ -15,6 +16,7 @@ export function installWidgetMenu({ ctx, placedAt }) {
     const choice = await window.cozy.popupMenu([
       { id: "settings", label: "Настройки Haze…" },
       { type: "separator" },
+      ...displayMenu(ctx, id),
       { id: "lock", label: "Закрепить расстановку", checked: settings.layoutLocked },
       ...(scaled ? [{ id: "size", label: "Исходный размер" }] : []),
       ...(settings.layout[id] ? [{ id: "home", label: "Вернуть на место по умолчанию" }] : []),
@@ -39,6 +41,7 @@ export function installWidgetMenu({ ctx, placedAt }) {
       { type: "separator" },
       { id: "hide", label: "Убрать этот виджет" },
     ]);
+    if (choice?.startsWith("display:")) return moveWidget(ctx, id, choice);
     if (choice === "settings") window.cozy.openSettings();
     if (choice === "lock") ctx.save({ layoutLocked: !settings.layoutLocked });
     if (choice === "size") {

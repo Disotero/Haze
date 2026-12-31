@@ -12,6 +12,8 @@ const DEFAULTS = {
   fpsLimit: 30,
   pauseWhenCovered: true,
   autostart: false,
+  displayMode: "primary", // primary | all
+  widgetDisplays: {}, // widget id → Windows display id; unassigned widgets follow the primary display
   layoutLocked: false,
   snap: true,
   // Wallpaper Engine mode: widgets blur a live screen capture instead of WE's still preview.
@@ -55,6 +57,8 @@ const DEFAULTS = {
     pinned: [{ path: "C:\\Windows\\explorer.exe", name: "Проводник" }],
   },
   widgets: {
+    newYear: false,
+    winterGlobe: false,
     profile: true,
     worldClock: true,
     bigClock: true,
@@ -218,6 +222,8 @@ function normalize(s) {
       apps: objects(l.apps).filter((a) => (typeof a.path === "string" && a.path) || (typeof a.url === "string" && a.url)),
     };
   }
+  s.displayMode = s.displayMode === "all" ? "all" : "primary";
+  s.widgetDisplays = mapOf(s.widgetDisplays, (v) => typeof v === "string" && /^-?\d{1,20}$/.test(v));
   s.layout = mapOf(s.layout, (p) => isPlain(p) && finite(p.x) && finite(p.y));
   s.scales = mapOf(s.scales, (z) => finite(z) && z > 0);
   s.sizes = mapOf(s.sizes, isPlain);

@@ -26,12 +26,13 @@ const poller = require("./poller");
 const settings = require("./settings");
 const desktop = require("./desktop");
 const system = require("./system");
-const { isPlainObject, checkMenuTemplate, sanitizeRect, sanitizeRects } = require("./validate");
+const { isPlainObject, checkMenuTemplate, sanitizeRect } = require("./validate");
 const { startMediaBridge } = require("./media");
 const { createSystemStateStore } = require("./system-state");
 const { startPsBridge } = require("./psbridge");
 const { fetchWeather, geocode } = require("./weather");
 const we = require("./wallpaperengine");
+const { createDesktopLayers, workArea } = require("./desktop-layers");
 const { createTopbar } = require("./topbar");
 const { createDock } = require("./dock");
 const { createClockwork } = require("./clockwork");
@@ -49,15 +50,11 @@ const quickdb = require("./quickdb.js");
 const RENDERER = path.join(__dirname, "..", "renderer");
 const PRELOAD = path.join(__dirname, "..", "preload.js");
 
-let wallpaperWin = null;
-let widgetsWin = null;
-let glassWin = null;
 const browserWins = new Set(); // Cozy browser shells
 let settingsWin = null;
 let welcomeWin = null;
 let weChosenOnFirstRun = false;
 let tray = null;
-let wallpaperHost = null;
 let media = null;
 let status = null;
 let lastMedia = { active: false };
@@ -75,6 +72,10 @@ let gameSince = 0; // last time a game was seen in front (leaving waits a bit)
 const timers = [];
 
 const topbar = createTopbar({ rendererDir: RENDERER, webPrefs, logConsole });
+const layers = createDesktopLayers({
+  BrowserWindow, screen, desktop, rendererDir: RENDERER, settings, webPrefs, logConsole, logError,
+  overlay: () => topbar.overlay(), ownHwnds, gameHard: () => gameHard, gaming: () => gaming,
+});
 const dock = createDock({
   rendererDir: RENDERER,
   webPrefs,
@@ -82,7 +83,7 @@ const dock = createDock({
   settings,
   applySettings: (patch) => applySettings(patch),
   ownHwnds,
-  area: () => widgetArea(),
+  area: () => workArea(primary(), topbar.overlay()),
 });
 
 const browserShell = createBrowserShell({
@@ -94,7 +95,7 @@ const browserShell = createBrowserShell({
     browserWins.add(win);
     win.on("closed", () => browserWins.delete(win));
     // Same process as the widgets: keep them down under this app window.
-    win.on("focus", () => pinLayers());
+    win.on("focus", layers.pin);
   },
 });
 const openBrowser = (url) => browserShell.open(url);
@@ -168,7 +169,7 @@ const getPluginById = (id) => pluginCache.find((p) => p.id === id) || null;
 const isPluginEnabled = (id) => Boolean(settings.get().widgets[id]);
 const anyPluginEnabled = () => pluginCache.some((p) => !p.error && settings.get().widgets[p.id]);
 /** Haze's own UI windows are trusted; the widgets layer (plugins) is not. */
-const isTrustedSender = (sender) => BrowserWindow.fromWebContents(sender) !== widgetsWin;
+const isTrustedSender = (sender) => !layers.isWidgetSender(sender);
 
 /** The isolated context lives only while a plugin is enabled; destroy revokes it. */
 function syncPluginContext() {
@@ -358,7 +359,7 @@ app.commandLine.appendSwitch("disable-backgrounding-occluded-windows");
 app.commandLine.appendSwitch("disable-features", "CalculateNativeWinOcclusion");
 
 function allWindows() {
-  return [wallpaperWin, widgetsWin, glassWin, settingsWin, welcomeWin, topbar.window(), dock.window(), ...browserWins].filter(
+  return [...layers.allWindows(), settingsWin, welcomeWin, topbar.window(), dock.window(), ...browserWins].filter(
     (w) => w && !w.isDestroyed()
   );
 }
@@ -373,11 +374,6 @@ function ownHwnds() {
 
 function primary() {
   return screen.getPrimaryDisplay();
-}
-
-function virtualOrigin() {
-  const all = screen.getAllDisplays().map((d) => d.bounds);
-  return { x: Math.min(...all.map((b) => b.x)), y: Math.min(...all.map((b) => b.y)) };
 }
 
 function logConsole(name, win) {
@@ -411,7 +407,7 @@ function webPrefs(role = "") {
 function syncThrottling() {
   const on = Boolean(settings.get().lowPower);
   for (const w of allWindows()) {
-    if (w === wallpaperWin) continue;
+    if (layers.isWallpaper(w)) continue;
     try {
       w.webContents.setBackgroundThrottling(on);
     } catch {
@@ -420,266 +416,20 @@ function syncThrottling() {
   }
 }
 
-// ── Wallpaper layer ────────────────────────────────────────────────────────
+// ── Desktop, including hot-plug and DPI changes ────────────────────────────
 
-function createWallpaper() {
-  const b = primary().bounds;
-  wallpaperWin = new BrowserWindow({
-    ...b,
-    frame: false,
-    show: false,
-    skipTaskbar: true,
-    focusable: false,
-    resizable: false,
-    // No WS_THICKFRAME: its invisible 8px borders would shrink the client area.
-    thickFrame: false,
-    backgroundColor: "#000000",
-    webPreferences: webPrefs("wallpaper"),
-  });
-  wallpaperWin.setIgnoreMouseEvents(true);
-  logConsole("wallpaper", wallpaperWin);
-  wallpaperWin.loadFile(path.join(RENDERER, "wallpaper", "index.html"));
-  wallpaperWin.once("ready-to-show", attachWallpaper);
-}
-
-function attachWallpaper() {
-  if (!wallpaperWin || wallpaperWin.isDestroyed()) return;
-  wallpaperHost = desktop.attachToWallpaper(wallpaperWin, primary().bounds, virtualOrigin());
-  if (!wallpaperHost) {
-    console.error("[wallpaper] desktop host not found; retrying");
-    setTimeout(attachWallpaper, 3000);
-  }
-}
-
-/**
- * Our wallpaper layer exists unless Wallpaper Engine is the wallpaper source:
- * two windows fighting over the same WorkerW slot would just hide each other.
- */
-function syncWallpaperLayer() {
-  const own = settings.get().wallpaper.type !== "we";
-  const alive = wallpaperWin && !wallpaperWin.isDestroyed();
-  if (own && !alive) createWallpaper();
-  if (!own && alive) {
-    wallpaperWin.destroy();
-    wallpaperWin = null;
-    wallpaperHost = null;
-  }
-}
-
-// ── Widgets layer ──────────────────────────────────────────────────────────
-
-function createWidgets() {
-  widgetsWin = new BrowserWindow({
-    ...widgetArea(),
-    frame: false,
-    transparent: true,
-    show: false,
-    skipTaskbar: true,
-    resizable: false,
-    movable: false,
-    minimizable: false,
-    maximizable: false,
-    focusable: false,
-    hasShadow: false,
-    backgroundColor: "#00000000",
-    webPreferences: webPrefs("widgets"),
-  });
-  // Transparent areas pass clicks through to the desktop icons; the renderer
-  // turns hit-testing back on while the pointer is over a card.
-  widgetsWin.setIgnoreMouseEvents(true, { forward: true });
-  logConsole("widgets", widgetsWin);
-  widgetsWin.loadFile(path.join(RENDERER, "widgets", "index.html"));
-  // Shown once the page reports its widgets mounted and listening
-  // (widgets:ready), not at ready-to-show: at login, under disk and antivirus
-  // load, that came seconds before any button worked. The timer is a safety
-  // net for a page that never reports.
-  widgetsBootAt = Date.now();
-  const win = widgetsWin;
-  setTimeout(() => showWidgets(win, "timeout"), 15000);
-  // Typing in a widget (notes, search…) makes the window focusable for a
-  // moment; once focus leaves, it goes back to never stealing focus.
-  // Taking focus raised the window over the apps: send it back down.
-  widgetsWin.on("blur", () => {
-    widgetsWin.setFocusable(false);
-    pinLayers();
-  });
-  // A plugin stuck in a sync loop freezes the whole widgets layer: the page
-  // stops responding, hit-testing stops updating and the desktop can stay
-  // click-through (or its opposite) until Haze is restarted. 'unresponsive'
-  // comes from the OS when the renderer stops pumping messages; give it a
-  // graceful window, then restart the layer. Main stays responsive throughout.
-  const WIDGETS_RESCUE_MS = 12000;
-  widgetsWin.on("unresponsive", () => {
-    logError("widgets", "слой виджетов не отвечает (возможно, плагин завис в синхронном коде)");
-    const rescue = setTimeout(() => {
-      if (widgetsWin !== win || win.isDestroyed()) return;
-      logError("widgets", "слой не ожил — перезапускаю окно виджетов");
-      const wc = win.webContents;
-      wc.once("render-process-gone", () => {
-        if (!wc.isDestroyed()) wc.reload();
-      });
-      wc.forcefullyCrash();
-    }, WIDGETS_RESCUE_MS);
-    win.once("responsive", () => clearTimeout(rescue));
-  });
-}
-
-let widgetsBootAt = 0;
-let widgetsShown = null; // the window showWidgets() last revealed
-
-function showWidgets(win, why) {
-  if (!win || win.isDestroyed() || win !== widgetsWin || widgetsShown === win) return;
-  widgetsShown = win;
-  console.log(`[widgets] interactive after ${Date.now() - widgetsBootAt} ms (${why})`);
-  if (!gameHard) win.showInactive();
-  pinLayers();
-  syncGlass();
-}
-
-/**
- * Click-through relies on Chromium forwarding mouse moves while the window
- * ignores the mouse; on Windows that forwarding can silently stop after
- * hide/show or z-order changes, leaving every widget button dead. Re-arm it
- * and have the page report its hit state again.
- */
-function rearmWidgets() {
-  if (!widgetsWin || widgetsWin.isDestroyed()) return;
-  widgetsWin.setIgnoreMouseEvents(true, { forward: true });
-  widgetsWin.webContents.send("widgets:rearm");
-}
-
-/**
- * Widgets above the glass layer, both under every app window. With a glass
- * layer the widgets window is owned by it — an owned window always stays
- * above its owner, so app switches can't slip the blur over the widgets.
- */
-function pinLayers() {
-  const widgets = widgetsWin && !widgetsWin.isDestroyed() ? widgetsWin : null;
-  const glass = glassWin && !glassWin.isDestroyed() ? glassWin : null;
-  if (glass) {
-    if (widgets) {
-      desktop.setOwner(widgets, glass);
-      desktop.sendToBottom(widgets); // just above the glass, below every app
-    }
-    desktop.pinToDesktop(glass);
-  } else if (widgets) desktop.pinToDesktop(widgets);
-  if (widgets && widgets.isVisible()) rearmWidgets();
-}
-
-/**
- * pinLayers(), but only when something actually moved: an owner that got
- * lost or an app window that slipped below a layer. Re-pinning layered
- * windows for nothing makes them repaint — a flicker every few seconds.
- */
-function pinLayersIfNeeded() {
-  const widgets = widgetsWin && !widgetsWin.isDestroyed() ? widgetsWin : null;
-  const glass = glassWin && !glassWin.isDestroyed() ? glassWin : null;
-  if (!widgets && !glass) return;
-  const own = ownHwnds();
-  const progman = desktop.desktopOwner();
-  const ok = glass
-    ? desktop.ownerOf(glass) === progman &&
-      !desktop.hasAppWindowBelow(glass, own) &&
-      (!widgets || (desktop.ownerOf(widgets) === desktop.hwndOf(glass) && !desktop.hasAppWindowBelow(widgets, own)))
-    : desktop.ownerOf(widgets) === progman && !desktop.hasAppWindowBelow(widgets, own);
-  if (!ok) pinLayers();
-}
-
-// ── Live glass layer ───────────────────────────────────────────────────────
-// With Wallpaper Engine as the wallpaper, the frosted glass blurs a live
-// capture of the screen. That capture must not contain the blur itself, so
-// the blur lives in this separate window, hidden from screen capture, right
-// under the widgets. The widgets stay capturable: screenshots show them.
-
-function glassWanted() {
-  const s = settings.get();
-  // Live glass means a screen capture: not on a weak PC.
-  // "Clear" cards show the wallpaper itself: no blur layer behind them.
-  return s.wallpaper.type === "we" && s.liveGlass && !s.lowPower && s.glassStyle === "frost" && widgetsWin && !widgetsWin.isDestroyed();
-}
-
-let glassRects = []; // widget cards, widgets-window coordinates
-let glassFrozen = false;
-let clearSince = 0;
-
-/**
- * Live glass blurs a capture of the screen, so an app window over a widget
- * (or its open/close animation) would bleed into the glass. While any app
- * window overlaps a card, hold the last clean frame; resume half a second
- * after the overlap ends.
- */
-function watchGlassOverlap() {
-  if (!glassWin || glassWin.isDestroyed() || !widgetsWin || widgetsWin.isDestroyed() || gaming) return;
-  const sf = primary().scaleFactor;
-  const wb = widgetsWin.getBounds();
-  const cards = glassRects.map((r) => ({ x: (wb.x + r.x) * sf, y: (wb.y + r.y) * sf, w: r.w * sf, h: r.h * sf }));
-  const hit = desktop
-    .appWindows(ownHwnds(), { exe: false })
-    .some(
-      (w) =>
-        !w.minimized &&
-        cards.some((c) => w.rect.x < c.x + c.w && c.x < w.rect.x + w.rect.width && w.rect.y < c.y + c.h && c.y < w.rect.y + w.rect.height)
-    );
-  const now = Date.now();
-  if (hit) clearSince = 0;
-  else if (!clearSince) clearSince = now;
-  const frozen = hit || now - clearSince < 500;
-  if (frozen !== glassFrozen) {
-    glassFrozen = frozen;
-    glassWin.webContents.send("glass:freeze", frozen);
-  }
-}
-
-function syncGlass() {
-  const alive = glassWin && !glassWin.isDestroyed();
-  if (glassWanted() && !alive) {
-    glassWin = new BrowserWindow({
-      ...widgetArea(),
-      frame: false,
-      transparent: true,
-      show: false,
-      skipTaskbar: true,
-      resizable: false,
-      movable: false,
-      focusable: false,
-      hasShadow: false,
-      backgroundColor: "#00000000",
-      webPreferences: webPrefs(),
-    });
-    glassWin.setIgnoreMouseEvents(true);
-    logConsole("glass", glassWin);
-    glassWin.loadFile(path.join(RENDERER, "glass", "index.html"));
-    glassWin.once("ready-to-show", () => {
-      desktop.setCaptureExcluded(glassWin, true);
-      if (!gameHard) glassWin.showInactive();
-      pinLayers();
-    });
-  } else if (!glassWanted() && alive) {
-    // Re-own the widgets first: destroying an owner destroys what it owns.
-    if (widgetsWin && !widgetsWin.isDestroyed()) desktop.pinToDesktop(widgetsWin);
-    glassWin.destroy();
-    glassWin = null;
-  }
-}
-
-/** Work area minus the bar's strip when the bar overlays instead of reserving. */
-function widgetArea() {
-  const a = { ...primary().workArea };
-  const o = topbar.overlay();
-  if (o?.edge === "top") (a.y += o.size), (a.height -= o.size);
-  if (o?.edge === "bottom") a.height -= o.size;
-  if (o?.edge === "left") (a.x += o.size), (a.width -= o.size);
-  if (o?.edge === "right") a.width -= o.size;
-  return a;
-}
-
+let lastDisplays = "";
 function placeWindows() {
-  // The top bar first: reserving its strip changes the work area the others use.
+  if (quitting) return;
   topbar.place();
-  if (widgetsWin && !widgetsWin.isDestroyed()) widgetsWin.setBounds(widgetArea());
-  if (glassWin && !glassWin.isDestroyed()) glassWin.setBounds(widgetArea());
+  layers.sync();
   dock.place();
-  if (wallpaperWin && !wallpaperWin.isDestroyed()) attachWallpaper();
+  const info = layers.displayFor();
+  const key = JSON.stringify(info);
+  if (key !== lastDisplays) {
+    lastDisplays = key;
+    for (const w of allWindows()) w.webContents.send("displays:changed", layers.displayFor(w.webContents));
+  }
 }
 
 // ── Settings window ────────────────────────────────────────────────────────
@@ -703,11 +453,13 @@ function openSettings(page) {
     if (page) settingsWin.webContents.send("settings:goto", page);
     return;
   }
+  const area = screen.getDisplayNearestPoint(screen.getCursorScreenPoint()).workArea;
+  const width = Math.min(1120, area.width);
+  const height = Math.min(780, area.height);
   settingsWin = new BrowserWindow({
-    width: 1120,
-    height: 780,
-    minWidth: 860,
-    minHeight: 560,
+    width, height, minWidth: Math.min(width, 760), minHeight: Math.min(height, 520),
+    x: area.x + Math.floor((area.width - width) / 2),
+    y: area.y + Math.floor((area.height - height) / 2),
     title: "Haze — настройки",
     show: false,
     // Our own title strip (drag area + buttons) in the page, no system frame.
@@ -886,9 +638,8 @@ function applySettings(patch) {
       // Hand the desktop back to Cozy: WE would keep rendering underneath.
       we.isRunning().then((r) => r && we.closeWallpaper());
     }
-    syncWallpaperLayer();
   }
-  if (patch.wallpaper || "liveGlass" in patch || "lowPower" in patch || "glassStyle" in patch) syncGlass();
+  if (patch.wallpaper || "displayMode" in patch || "liveGlass" in patch || "lowPower" in patch || "glassStyle" in patch) layers.sync();
   if ("lowPower" in patch) {
     poller.setSlow(next.lowPower ? 2 : 1);
     syncThrottling();
@@ -1048,14 +799,7 @@ function updateGaming(coversScreen, fg = { exe: "" }) {
   // game gets the windows taken away completely, for every frame it can get.
   if (byGame !== gameHard) {
     gameHard = byGame;
-    const layers = [widgetsWin, glassWin].filter((w) => w && !w.isDestroyed());
-    if (gameHard) layers.forEach((w) => w.hide());
-    else {
-      // Only windows that were up before: a widgets window still booting
-      // shows itself when it's ready.
-      layers.filter((w) => w !== widgetsWin || widgetsShown === w).forEach((w) => w.showInactive());
-      pinLayers();
-    }
+    layers.setHidden(gameHard);
     topbar.setHard(gameHard);
     if (gameHard) {
       logError("game mode", mode === "on" ? "on (always)" : `auto: ${lastGameExe || "fullscreen"}`);
@@ -1103,25 +847,17 @@ function updateCover() {
   const shells = new Set(browserShell.windows().map(desktop.hwndOf));
   const r = desktop.coveringForegroundRect(new Set([...ownHwnds()].filter((h) => !shells.has(h))));
   if (r) {
-    const db = primary().bounds;
-    const wa = primary().workArea;
-    // Fullscreen = the window sits exactly on the screen's edges (F11, a
-    // video's fullscreen, games). A maximized window overhangs them by its
-    // invisible resize border (about 8 px), even when Windows calls a
-    // fullscreen browser "maximized" too — so the size decides, not the flag.
-    const px = (v) => Math.round(v * primary().scaleFactor);
-    const B = { x: px(db.x), y: px(db.y), w: px(db.width), h: px(db.height) };
-    const near = (a, b) => Math.abs(a - b) <= 2;
-    coversScreen =
-      near(r.x, B.x) &&
-      near(r.y, B.y) &&
-      near(r.width, B.w) &&
-      near(r.height, B.h) &&
-      !capture;
-    // Covers the whole screen, edge to edge or beyond (a maximized window
-    // with the taskbar hidden does): the bar and dock step aside for it.
-    coversAll = r.x <= B.x + 2 && r.y <= B.y + 2 && r.width >= B.w - 4 && r.height >= B.h - 4 && !capture;
-    coversWork = r.zoomed && r.width >= wa.width - 16 && r.height >= wa.height - 16;
+    const display = primary();
+    const b = screen.dipToScreenRect(null, display.bounds);
+    const wa = screen.dipToScreenRect(null, display.workArea);
+    // Compare both edges in physical pixels: a window on a screen to the
+    // left must not hide the primary bar just because it is wide enough.
+    const near = (a, v) => Math.abs(a - v) <= 2;
+    const contains = (rect, margin) => r.x <= rect.x + margin && r.y <= rect.y + margin &&
+      r.x + r.width >= rect.x + rect.width - margin && r.y + r.height >= rect.y + rect.height - margin;
+    coversScreen = !capture && near(r.x, b.x) && near(r.y, b.y) && near(r.width, b.width) && near(r.height, b.height);
+    coversAll = !capture && contains(b, 2);
+    coversWork = !capture && r.zoomed && contains(wa, 16);
   }
   // Bar and dock: hidden while anything covers the screen (maximized or
   // fullscreen), back at once when it doesn't. Game mode — which also hides
@@ -1144,12 +880,7 @@ function watchDesktop() {
   topbar.check();
   // Explorer resizes its icon view on its own (restarts, resolution changes).
   syncIconInset(true);
-  if (!gameHard) pinLayersIfNeeded();
-  // Explorer restarts drop our wallpaper window; put it back.
-  if (wallpaperWin && !wallpaperWin.isDestroyed() && !desktop.isStillAttached(wallpaperWin, wallpaperHost)) {
-    attachWallpaper();
-    pinLayers();
-  }
+  layers.watch();
   // A restarted Explorer shows its icons again.
   if (settings.get().hideDesktopIcons && ensureWindowsState("desktopIcons")) desktop.setDesktopIcons(false);
 }
@@ -1257,7 +988,7 @@ let systemAvatar = "";
 const PATCH_MAX = 256 * 1024;
 // Maps a widget may change one entry of (see settings:entry); "plugins" is
 // how a plugin saves its own config without clobbering its neighbours.
-const ENTRY_MAPS = new Set(["layout", "sizes", "scales", "dateNotes", "plugins"]);
+const ENTRY_MAPS = new Set(["layout", "sizes", "scales", "dateNotes", "plugins", "widgetDisplays"]);
 
 /** A settings patch from a renderer: a plain object of sane size, or an error. */
 function checkPatch(patch) {
@@ -1286,7 +1017,7 @@ function saveFromRenderer(patch) {
  * window is refused and logged. Haze's own UI windows pass through.
  */
 function rejectWidgets(e, label) {
-  if (widgetsWin && !widgetsWin.isDestroyed() && BrowserWindow.fromWebContents(e.sender) === widgetsWin) {
+  if (layers.isWidgetSender(e.sender)) {
     logError(label, "прямой привилегированный IPC из окна виджетов запрещён — нужен брокер");
     return true;
   }
@@ -1343,21 +1074,7 @@ function registerIpc() {
     host: os.hostname(),
     avatar: systemAvatar,
   }));
-  // Every report is applied, also a repeated "not over a card": that
-  // re-arms mouse forwarding, which Windows sometimes drops.
-  ipcMain.on("widgets:hit", (_e, hit) => {
-    if (widgetsWin && !widgetsWin.isDestroyed()) {
-      widgetsWin.setIgnoreMouseEvents(!hit, { forward: true });
-    }
-  });
-  ipcMain.on("widgets:ready", (e) => {
-    const win = BrowserWindow.fromWebContents(e.sender);
-    showWidgets(win, "ready");
-    // The 15 s safety net may have shown the window before the page finished
-    // mounting: showWidgets() then early-returns and nothing re-arms. Send
-    // widgets:rearm anyway — the first hover must work after every show.
-    if (win && !win.isDestroyed() && win.isVisible()) rearmWidgets();
-  });
+  layers.bind(ipcMain);
   ipcMain.on("open:settings", openSettings);
   ipcMain.handle("welcome:info", () => ({ weChosen: weChosenOnFirstRun }));
   ipcMain.on("welcome:show", openWelcome);
@@ -1440,6 +1157,7 @@ async function pickFileDialog(kind) {
 
 /** Open an https link in the system browser (broker + raw handler share it). */
 function openExternalUrl(url) {
+  const widgetsWin = layers.primary()?.widgets;
   if (!/^https:\/\//.test(url)) return;
   if (widgetsWin && !widgetsWin.isDestroyed()) {
     desktop.takeFocus(widgetsWin);
@@ -1458,9 +1176,10 @@ function registerMoreIpc() {
     if (rejectWidgets(e, "dialog:pick")) throw new Error("dialog:pick: используйте брокер");
     return pickFileDialog(kind);
   });
-  ipcMain.handle("capture:source", async () => {
+  ipcMain.handle("capture:source", async (e) => {
+    const { current, screens } = layers.displayFor(e.sender);
     const sources = await desktopCapturer.getSources({ types: ["screen"], thumbnailSize: { width: 0, height: 0 } });
-    const own = sources.find((src) => src.display_id === String(primary().id)) || sources[0];
+    const own = sources.find((src) => src.display_id === current) || (screens.length === 1 ? sources[0] : null);
     return own ? own.id : null;
   });
   // file:url turns a path into a file: URL — an arbitrary-path version would
@@ -1479,6 +1198,7 @@ function registerMoreIpc() {
   // taint the canvas the visualizer reads the colours from).
   let thumbCache = { key: "", url: null };
   ipcMain.handle("wallpaper:sample", async () => {
+    const wallpaperWin = layers.primary()?.wallpaper;
     if (settings.get().wallpaper.type !== "we" && wallpaperWin && !wallpaperWin.isDestroyed()) {
       const img = await wallpaperWin.webContents.capturePage();
       return img.isEmpty() ? null : img.resize({ width: 160 }).toDataURL();
@@ -1796,7 +1516,7 @@ function closeEntry(app) {
 let lastLauncherStates = "";
 /** Which launcher entries have a window: { "url or path": "open" | "min" }. */
 function pushLauncherStates() {
-  if (!widgetsWin || widgetsWin.isDestroyed() || gaming) return;
+  if (gaming) return;
   const launchers = Object.values(settings.get().launchers);
   if (!launchers.length) return;
   const states = browserShell.states();
@@ -1812,7 +1532,7 @@ function pushLauncherStates() {
   const json = JSON.stringify(states);
   if (json === lastLauncherStates) return;
   lastLauncherStates = json;
-  widgetsWin.webContents.send("launcher:states", states);
+  layers.eachWidget((w) => w.webContents.send("launcher:states", states));
 }
 
 // ── Shared action bodies (raw handlers + broker executor) ──────────────────
@@ -1958,13 +1678,13 @@ function registerWidgetIpc() {
   // the broker/relay (so the network grant is enforced); a raw call is only
   // honoured while no plugin is enabled (backward compat, no plugin code present).
   ipcMain.handle("plugin:request", (e, input) => {
-    if (BrowserWindow.fromWebContents(e.sender) !== widgetsWin) throw new Error("plugin:request: сеть доступна только окну виджетов");
+    if (!layers.isWidgetSender(e.sender)) throw new Error("plugin:request: сеть доступна только окну виджетов");
     if (anyPluginEnabled()) throw new Error("plugin:request: используйте ctx.plugin.request (брокер)");
     return pluginNet.perform(validateNetRequest(input));
   });
   // Compat: the old ctx.plugin.fetch(url) — plain GET returning { body, cached, at }.
   ipcMain.handle("plugin:fetch", (e, id, url) => {
-    if (BrowserWindow.fromWebContents(e.sender) !== widgetsWin) throw new Error("plugin:fetch: сеть доступна только окну виджетов");
+    if (!layers.isWidgetSender(e.sender)) throw new Error("plugin:fetch: сеть доступна только окну виджетов");
     if (anyPluginEnabled()) throw new Error("plugin:fetch: используйте ctx.plugin.fetch (брокер)");
     if (typeof url !== "string" || !url) throw new Error("plugin:fetch: url должен быть непустой строкой");
     return fetchText(pluginNet.perform, url);
@@ -1974,7 +1694,7 @@ function registerWidgetIpc() {
   // isolated context, whose minimal preload calls "plugin:broker" back. Only
   // that context may originate a plugin-attributed broker call.
   ipcMain.handle("plugin:relay", (e, req) => {
-    if (BrowserWindow.fromWebContents(e.sender) !== widgetsWin) throw new Error("plugin:relay: только окно виджетов");
+    if (!layers.isWidgetSender(e.sender)) throw new Error("plugin:relay: только окно виджетов");
     if (!req || typeof req !== "object" || typeof req.action !== "string") throw new Error("plugin:relay: неверный запрос");
     return pluginContext.run({ pluginId: req.pluginId, action: req.action, params: req.params });
   });
@@ -2051,6 +1771,7 @@ function registerWidgetIpc() {
       if (IMAGE.test(wp.path)) return { kind: "image", url: url(wp.path) };
     }
     // Our animation (and HTML wallpapers): a snapshot of the wallpaper window.
+    const wallpaperWin = layers.primary()?.wallpaper;
     if (wallpaperWin && !wallpaperWin.isDestroyed()) {
       try {
         const img = await wallpaperWin.webContents.capturePage();
@@ -2061,7 +1782,7 @@ function registerWidgetIpc() {
     }
     return { kind: "image", url: "" };
   });
-  ipcMain.on("panel:open", () => widgetsWin && !widgetsWin.isDestroyed() && widgetsWin.webContents.send("panel:open"));
+  ipcMain.on("panel:open", () => layers.primary()?.widgets?.webContents.send("panel:open"));
   ipcMain.on("alarm:snooze", (e, id) => {
     if (rejectWidgets(e, "alarm:snooze")) return;
     if (typeof id === "string") clockwork.snooze(id);
@@ -2091,28 +1812,6 @@ function registerWidgetIpc() {
       return [];
     }
     return listImages(p);
-  });
-
-  // Inputs in widgets need keyboard focus; see createWidgets().
-  ipcMain.on("widgets:focus", () => {
-    if (!widgetsWin || widgetsWin.isDestroyed()) return;
-    widgetsWin.setFocusable(true);
-    desktop.takeFocus(widgetsWin);
-    widgetsWin.webContents.focus();
-    pinLayers();
-  });
-  // A (re)created glass layer asks the widgets for their card shapes again.
-  ipcMain.on("glass:ready", () => widgetsWin && !widgetsWin.isDestroyed() && widgetsWin.webContents.send("glass:resend"));
-  ipcMain.on("glass:rects", (_e, rects) => {
-    let clean;
-    try {
-      clean = sanitizeRects(rects, { w: primary().workArea.width, h: primary().workArea.height });
-    } catch (err) {
-      return logError("glass:rects", err.message);
-    }
-    if (clean.dropped) logError("glass:rects", `dropped ${clean.dropped} bad rect(s) of ${clean.rects.length + clean.dropped}`);
-    glassRects = clean.rects;
-    if (glassWin && !glassWin.isDestroyed()) glassWin.webContents.send("glass:rects", clean.rects);
   });
 
   ipcMain.handle("app:icon", (_e, p) => {
@@ -2195,6 +1894,7 @@ function registerWidgetIpc() {
 
 // Dev aid: COZY_CAPTURE=<dir> saves PNG snapshots of both desktop layers.
 async function captureForDebug() {
+  const { wallpaper: wallpaperWin, widgets: widgetsWin } = layers.primary() || {};
   const fs = require("node:fs");
   const dir = process.env.COZY_CAPTURE;
   const layers = [
@@ -2248,7 +1948,7 @@ function startTimers() {
     { fixed: true }
   );
   every("desktop", 5000, watchDesktop, { fixed: true });
-  every("glass", 250, watchGlassOverlap);
+  every("glass", 250, layers.watchGlassOverlap);
   every("network", 5000, watchNetwork, { fixed: true });
   // Update feed: twice a day is plenty (the first check happens in updater.start()).
   every("update", 12 * 60 * 60 * 1000, () => updater.check());
@@ -2347,8 +2047,7 @@ function start() {
   const s = settings.get();
   // Top bar before the widgets: it shrinks the work area they're laid out in.
   topbar.sync(s.topbar);
-  syncWallpaperLayer();
-  createWidgets();
+  layers.sync();
   dock.sync(s.dock);
   createTray();
   syncStatusBridge();
@@ -2385,7 +2084,8 @@ function start() {
   // Back from sleep: the network may have changed, forwarding may be gone.
   powerMonitor.on("resume", () => {
     setTimeout(refreshWeather, 5000);
-    rearmWidgets();
+    placeWindows();
+    layers.rearm();
   });
 
   nativeTheme.on("updated", () => broadcast("theme", themeState()));
@@ -2433,16 +2133,7 @@ app.on("before-quit", () => {
   step("media", () => media && media.stop());
   step("status", () => status && status.stop());
   step("plugin context", () => pluginContext.destroy());
-  // In Wallpaper Engine mode the desktop is WE's; leave it alone.
-  step("widgets", () => {
-    if (glassWin && !glassWin.isDestroyed() && widgetsWin && !widgetsWin.isDestroyed()) desktop.pinToDesktop(widgetsWin);
-  });
-  step("wallpaper", () => {
-    if (wallpaperWin && !wallpaperWin.isDestroyed()) {
-      wallpaperWin.destroy();
-      desktop.refreshSystemWallpaper();
-    }
-  });
+  step("desktop layers", layers.destroy);
   // A clean exit: nothing to repair at the next start.
   step("lock", () => fs.rmSync(lockFile(), { force: true }));
 });

@@ -16,7 +16,7 @@
     </div>
 
     <aside>
-      <div class="brand"><img class="logo" src="../../../assets/icon.svg" alt="" /><b>haze</b></div>
+      <div class="brand"><img class="logo" src="../../../assets/icon.png" alt="" /><b>haze</b></div>
       <div class="search">
         <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></svg>
         <input type="text" id="find" aria-label="Поиск настроек" placeholder="Поиск настроек…" spellcheck="false" autocomplete="off" />
@@ -28,6 +28,7 @@
         <button type="button" data-page="look"><i aria-hidden="true" data-icon="palette"></i>Оформление</button>
         <button type="button" data-page="presets"><i aria-hidden="true" data-icon="layout"></i>Пресеты</button>
         <div class="group">Рабочий стол</div>
+        <button type="button" data-page="displays"><i aria-hidden="true" data-icon="displays"></i>Экраны</button>
         <button type="button" data-page="widgets"><i aria-hidden="true" data-icon="widgets"></i>Виджеты</button>
         <button type="button" data-page="launchers"><i aria-hidden="true" data-icon="apps"></i>Панели приложений</button>
         <button type="button" data-page="plugins"><i aria-hidden="true" data-icon="plugins"></i>Плагины</button>
@@ -142,13 +143,35 @@
         </div>
       </section>
 
+      <section data-page="displays">
+        <header><h1>Экраны</h1><p>Обои и расположение виджетов на мониторах Windows.</p></header>
+        <div class="card">
+          <div class="row"><span>Рабочий стол Haze</span>
+            <div class="seg" id="displayMode">
+              <button data-v="primary">Основной экран</button><button data-v="all">Все экраны</button>
+            </div>
+          </div>
+          <div id="displayPreview"></div>
+        </div>
+        <p class="hint" id="displayHint"></p>
+        <div id="displayAssignments">
+          <h3>Размещение виджетов</h3>
+          <p class="hint" id="noWidgets">Здесь появятся включённые виджеты и панели приложений.</p>
+          <div class="card" id="screenRoutes"></div>
+        </div>
+      </section>
+
       <!-- ── Виджеты ── -->
       <section data-page="widgets">
-        <header><h1>Виджеты</h1><p>Переключатель справа включает виджет, шестерёнка рядом — его настройки. Перетаскивай мышью, размер — уголком или Ctrl + колесо, правый клик — меню виджета.</p></header>
+        <header><h1>Виджеты</h1><p>Перетаскивай виджеты мышью. Изменить размер можно за угол или с помощью Ctrl + колеса.</p></header>
         <div class="card">
           <label class="row"><span>Закрепить расстановку<small>Когда выключено, виджеты можно двигать и менять размер</small></span><input type="checkbox" class="switch" id="locked" /></label>
           <label class="row"><span>Магнитные края<small>Прилипают друг к другу и к краям экрана; Alt — без магнита</small></span><input type="checkbox" class="switch" id="snap" /></label>
           <div class="row"><span>Расстановка по умолчанию<small>Вернуть всем виджетам исходные места и размеры</small></span><button class="btn ghost" id="resetLayout">Сбросить</button></div>
+        </div>
+        <div class="widget-catalogue">
+          <h3>Каталог</h3>
+          <div class="seg small" id="widgetFilter"><button data-v="all">Все</button><button data-v="active">Включены</button></div>
         </div>
         <div class="card widget-list" id="widgetToggles"></div>
       </section>
@@ -164,7 +187,7 @@
 
       <!-- ── Плагины ── -->
       <section data-page="plugins">
-        <header><h1>Плагины</h1><p>Виджеты-добавки: папка с manifest.json, которую Haze находит сам. Как сделать свой — docs/PLUGINS.md в репозитории.</p></header>
+        <header><h1>Плагины</h1><p>Дополнительные виджеты, их источники и разрешения.</p></header>
         <div class="card">
           <p class="hint">Плагины — сторонний исполняемый код. Haze не проверяет их содержимое и не ограничивает их работу. Устанавливайте только плагины от авторов, которым доверяете.</p>
         </div>
@@ -271,7 +294,7 @@
 
       <!-- ── О Haze ── -->
       <section data-page="about">
-        <header class="about-head"><img class="logo" src="../../../assets/icon.svg" alt="" /><div><h1>Haze</h1><p id="version"></p></div></header>
+        <header class="about-head"><img class="logo" src="../../../assets/icon.png" alt="" /><div><h1>Haze</h1><p id="version"></p></div></header>
         <div class="card">
           <div class="row"><span>Настройки<small>Отовсюду</small></span><kbd>Ctrl + Alt + H</kbd></div>
           <div class="row"><span>Двигать виджет без магнита</span><kbd>Alt + перетаскивание</kbd></div>

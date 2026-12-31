@@ -9,7 +9,7 @@ name: Сборка Haze
 on:
   workflow_dispatch:
   pull_request:
-    branches: ["Haze"]
+    branches: ["main"]
   push:
     tags: ["v*"]
 

@@ -1,5 +1,5 @@
 const FONT_FAMILIES = {
-  haze: ["Nunito", "Quicksand"],
+  haze: ["Nunito"],
   manrope: ["Manrope"],
   comfortaa: ["Comfortaa"],
   rubik: ["Rubik"],

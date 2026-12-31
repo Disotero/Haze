@@ -27,7 +27,7 @@ export function createClip({ board, backdropEl, getS, sendGlassRects }) {
     const oy = backdropEl.offsetTop;
     board.querySelectorAll(".glass").forEach((g) => {
       // A photo covers its card, the clock draws its own dial: shapes the blur can't follow.
-      if (g.closest(".w-photo:not(.empty), .w-analog")) return;
+      if (g.closest(".w-photo:not(.empty), .w-analog, .w-snowglobe, .w-newyear")) return;
       const r = g.getBoundingClientRect();
       if (r.width < 2 || r.height < 2) return;
       const z = zOf(g.closest(".widget, .panel") || g);

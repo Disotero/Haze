@@ -1,3 +1,4 @@
+import { displayMenu, moveWidget } from "../shared/displays.js";
 // Launcher widget: a grid of programs and websites. There can be any number
 // of them (ids "apps-…", data in settings.launchers[id]). Programs start
 // normally; websites open in the Cozy browser shell.
@@ -135,12 +136,14 @@ export function launcherWidget(ctx, id) {
     }
     const choice = await window.cozy.popupMenu([
       { id: "add", label: "Добавить программу или сайт…" },
+      ...displayMenu(ctx, id),
       { type: "separator" },
       ...[3, 4, 5, 6, 8].map((n) => ({ id: "cols" + n, label: `${n} в ряд`, checked: (d.cols || 4) === n })),
       { type: "separator" },
       { id: "title", label: d.title ? "Убрать заголовок" : "Добавить заголовок «Приложения»" },
       { id: "delete", label: "Удалить эту панель" },
     ]);
+    if (choice?.startsWith("display:")) return moveWidget(ctx, id, choice);
     if (choice === "add") addMenu();
     if (choice?.startsWith("cols")) saveData({ cols: Number(choice.slice(4)) });
     if (choice === "title") saveData({ title: d.title ? "" : "Приложения" });

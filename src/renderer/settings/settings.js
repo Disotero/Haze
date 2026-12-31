@@ -1,3 +1,4 @@
+import { renderDisplays } from "./displays.js";
 import { bindTheme } from "../shared/theme.js";
 import { WEATHER_SITES } from "../shared/weathersites.js";
 import { CITY_GROUPS, cityKey } from "../shared/cities.js";
@@ -10,6 +11,8 @@ import { safe, cssUrl, bootSettings } from "../shared/util.js";
 
 const $ = (s) => document.querySelector(s);
 let s = await bootSettings();
+let displays = await window.cozy.getDisplays();
+let widgetFilter = "all";
 
 // ── Saving ─────────────────────────────────────────────────────────────────
 
@@ -42,6 +45,7 @@ async function save(patch) {
 function choice(container, value, onPick) {
   container.querySelectorAll("button").forEach((b) => {
     b.classList.toggle("on", b.dataset.v === value);
+    b.setAttribute("aria-pressed", String(b.dataset.v === value));
     b.onclick = () => onPick(b.dataset.v);
   });
 }
@@ -90,11 +94,12 @@ function runSearch() {
   const q = $("#find").value.trim().toLowerCase();
   const box = $("#findResults");
   if (!q) {
+    found = [];
     box.hidden = true;
     return;
   }
   found = searchIndex()
-    .filter((r) => r.text.includes(q) || r.pageName.toLowerCase().includes(q))
+    .filter((r) => r.text.includes(q) || r.pageName.toLowerCase().includes(q) || (r.page === "displays" && "мониторы".includes(q)))
     .slice(0, 9);
   foundIndex = 0;
   box.hidden = false;
@@ -136,12 +141,38 @@ $("#find").addEventListener("blur", () => setTimeout(() => ($("#findResults").hi
 
 // ── Render ─────────────────────────────────────────────────────────────────
 
+// Only static, local SVG paths. User-provided plugin labels remain escaped.
 const WIDGET_ICONS = {
-  weather: "⛅", bigClock: "🕰", calendar: "📅", player: "🎵", notes: "📝", todo: "✅", stats: "📊",
-  worldClock: "🌍", search: "🔎", analog: "⏰", pomodoro: "🍅", profile: "👤", quote: "💬", photo: "🖼",
-  converter: "🔁", news: "📰", net: "📶", stocks: "📈", sports: "⚽", esports: "🎮", phone: "📱",
-  sound: "🔊", soundStrip: "🎚",
+  newYear: '<path d="M12 2v20M3.3 7l17.4 10M3.3 17l17.4-10M9 4l3 3 3-3M9 20l3-3 3 3M4 10l4-1-1-4M20 14l-4 1 1 4M7 19l1-4-4-1M17 5l-1 4 4 1"/>',
+  winterGlobe: '<circle cx="12" cy="10" r="8"/><path d="M7 17l-2 4h14l-2-4M12 5l-4 7h8zM12 12v3"/>',
+  weather: NAV_ICONS.cloud, worldClock: NAV_ICONS.globe, photo: NAV_ICONS.image, profile: NAV_ICONS.user,
+  bigClock: '<rect x="2" y="5" width="20" height="14" rx="3"/><path d="M7 9v6M12 10h.1M12 14h.1M17 9v6"/>',
+  calendar: '<rect x="3" y="5" width="18" height="16" rx="3"/><path d="M7 3v4m10-4v4M3 10h18M8 14h3M8 17h1"/>',
+  player: '<path d="M9 17V6l11-3v11M9 10l11-3"/><ellipse cx="6" cy="18" rx="3" ry="2.5"/><ellipse cx="17" cy="15" rx="3" ry="2.5"/>',
+  notes: '<path d="M14 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v9zM14 21v-7h7M7 8h10M7 12h4"/>',
+  todo: '<rect x="3" y="3" width="18" height="18" rx="4"/><path d="M7 12l3 3 7-7"/>',
+  stats: '<path d="M3 20h18M6 16v-5M12 16V4M18 16V8"/>',
+  search: '<circle cx="10" cy="10" r="7"/><path d="M15 15l6 6"/>',
+  analog: '<circle cx="12" cy="12" r="9"/><path d="M12 6v6l4 2"/>',
+  pomodoro: '<circle cx="12" cy="13" r="8"/><path d="M12 10v4M10 2h4M18 7l2-2"/>',
+  quote: '<path d="M4 14V8h6v6l-4 4M14 14V8h6v6l-4 4"/>',
+  converter: '<path d="M3 8h17l-4-4M21 16H4l4 4"/>',
+  news: '<path d="M4 19V4h14v14a2 2 0 1 0 4 0V8M20 20H6a2 2 0 0 1-2-2M8 8h6M8 12h6M8 16h3"/>',
+  net: '<path d="M3 10a13 13 0 0 1 18 0M6 13a9 9 0 0 1 12 0M9 16a5 5 0 0 1 6 0M12 19h.1"/>',
+  stocks: '<path d="M3 18l7-7 4 4 7-9M14 6h7v7"/>',
+  sports: '<path d="M7 4h10v5a5 5 0 0 1-10 0zM7 6H3v2a4 4 0 0 0 5 4M17 6h4v2a4 4 0 0 1-5 4M12 14v5M7 20h10"/>',
+  esports: '<path d="M7 6h10q4 0 5 10 0 5-6 0H8q-6 5-6 0Q3 6 7 6zM6 11h4m-2-2v4M15 12h.2M18 10h.2"/>',
+  phone: '<rect x="6" y="2" width="12" height="20" rx="2"/><path d="M11 18h2"/>',
+  sound: '<path d="M3 10h4l5-4v12l-5-4H3zM16 9a5 5 0 0 1 0 6M19 6a9 9 0 0 1 0 12"/>',
+  soundStrip: '<path d="M3 10v4M7 6v12M12 3v18M17 8v8M21 10v4"/>',
 };
+const groups = [
+  ["Новый год", ["newYear", "winterGlobe"]],
+  ["На каждый день", ["weather", "bigClock", "calendar", "player", "notes", "todo", "worldClock", "search", "analog", "pomodoro"]],
+  ["Личное", ["profile", "quote", "photo", "sound", "soundStrip"]],
+  ["Система", ["stats", "net", "phone", "converter"]],
+  ["Ленты", ["news", "stocks", "sports", "esports"]],
+];
 
 // ── Per-widget settings ────────────────────────────────────────────────────
 // The gear next to a widget's switch: a page of its own, or a few rows that
@@ -186,7 +217,6 @@ let openWidget = null; // widget whose settings are folded out
 let pluginList = await safe(window.cozy.plugins(), []);
 let capMeta = await safe(window.cozy.pluginCapabilities(), {});
 const BUILTIN_SETTINGS = new Set(Object.keys(WIDGET_SETTINGS));
-const pluginById = () => new Map(pluginList.filter((p) => !p.error).map((p) => [p.id, p]));
 
 /** WIDGET_SETTINGS entries owned by plugins follow the live plugin list. */
 function syncPluginSettings() {
@@ -295,21 +325,30 @@ function setPath(key, v) {
 function renderWidgetList() {
   const catalog = { ...WIDGETS };
   for (const p of pluginList) if (!p.error) catalog[p.id] = [p.name, p.description || ""];
-  $("#widgetToggles").innerHTML = Object.entries(catalog)
-    .map(([id, [name, desc]]) => {
+  choice($("#widgetFilter"), widgetFilter, (v) => {
+    widgetFilter = v;
+    renderWidgetList();
+  });
+  const grouped = [...groups, ["Плагины", pluginList.filter((p) => !p.error).map((p) => p.id)]];
+  const rows = grouped.map(([label, ids]) => {
+    const visible = ids.filter((id) => catalog[id] && (widgetFilter === "all" || s.widgets[id]));
+    if (!visible.length) return "";
+    return '<h4>' + esc(label) + '</h4>' + visible.map((id) => {
+      const [name, desc] = catalog[id];
       const cfg = WIDGET_SETTINGS[id];
       const open = openWidget === id && typeof cfg === "function";
       const gear = cfg
         ? `<button class="wgear ${open ? "on" : ""}" data-gear="${id}" title="${cfg.page ? "Открыть настройки" : "Настройки виджета"}" aria-label="Настройки: ${esc(name)}"><svg viewBox="0 0 24 24">${NAV_ICONS.gear}</svg></button>`
         : "";
       return `<div class="wcard ${s.widgets[id] ? "on" : ""} ${open ? "open" : ""}" data-w="${id}">
-        <span class="wicon">${WIDGET_ICONS[id] || esc(pluginById().get(id)?.icon || "▫")}</span>
+        <span class="wicon" aria-hidden="true"><svg viewBox="0 0 24 24">${WIDGET_ICONS[id] || NAV_ICONS.plugins}</svg></span>
         <span><b>${esc(name)}</b><small>${esc(desc)}</small></span>
         ${gear}
         <input type="checkbox" class="switch" ${s.widgets[id] ? "checked" : ""} aria-label="${esc(name)}" />
       </div>${open ? `<div class="wset">${cfg()}</div>` : ""}`;
-    })
-    .join("");
+    }).join("");
+  }).join("");
+  $("#widgetToggles").innerHTML = rows || '<p class="hint">Включённых виджетов нет. Открой «Все», чтобы выбрать виджет.</p>';
   $("#widgetToggles").querySelectorAll("[data-set]").forEach((c) => choice(c, getPath(c.dataset.set), (v) => setPath(c.dataset.set, v)));
 }
 
@@ -350,6 +389,7 @@ function render() {
   $("#reduceMotion").checked = s.reduceMotion;
 
   // Widgets
+  renderDisplays(s, displays, pluginList, save, choice);
   renderWidgetList();
   renderPluginsPage();
   $("#locked").checked = s.layoutLocked;
@@ -415,7 +455,13 @@ $("#widgetToggles").addEventListener("click", async (e) => {
   const card = e.target.closest("[data-w]");
   if (!card) return;
   e.preventDefault(); // the switch is flipped by render(), not by the click
-  save({ widgets: { ...s.widgets, [card.dataset.w]: !s.widgets[card.dataset.w] } });
+  const id = card.dataset.w;
+  const keyboard = e.detail === 0;
+  await save({ widgets: { ...s.widgets, [id]: !s.widgets[id] } });
+  if (keyboard) {
+    const current = document.querySelector('[data-w="' + CSS.escape(id) + '"] .switch');
+    (current || $("#widgetFilter .on")).focus({ preventScroll: true });
+  }
 });
 $("#widgetToggles").addEventListener("change", (e) => {
   const f = e.target.closest("[data-text]");
@@ -614,6 +660,8 @@ function snapshot(id, name) {
     name,
     widgets: { ...s.widgets },
     launchers: s.launchers,
+    displayMode: s.displayMode,
+    widgetDisplays: s.widgetDisplays,
     layout: s.layout,
     scales: s.scales,
     sizes: s.sizes,
@@ -917,6 +965,10 @@ const shownSig = (x) => JSON.stringify(Object.entries(x).filter(([k]) => !NOT_SH
 let lastShown = "";
 
 await bindTheme();
+window.cozy.onDisplays((info) => {
+  displays = info;
+  renderDisplays(s, displays, pluginList, save, choice);
+});
 window.cozy.onSettings((next) => {
   const wallpaperChanged = JSON.stringify(next.wallpaper) !== JSON.stringify(s.wallpaper);
   s = next;

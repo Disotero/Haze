@@ -10,7 +10,8 @@ import { retry, safe, bootSettings } from "../shared/util.js";
 import { createRegistry } from "./registry.js";
 import { registerBuiltins } from "./builtins.js";
 import { loadPlugins } from "./plugins.js";
-import { misaligned } from "../shared/clip.js";
+import { targetDisplay } from "../shared/displays.js";
+import { setDisplayOrigin, misaligned } from "../shared/clip.js";
 import { MARGIN, BOTTOM_SAFE, GAP, clampPos, moveTo, insetOf, boxToRect, rectToBox, freeSpot } from "./layout.js";
 import { createClip } from "./clip.js";
 import { createHit } from "./hit.js";
@@ -26,6 +27,9 @@ const backdrop = new WallSource(backdropEl, { scale: 0.25, fps: 15 });
 // Boot calls retry: at login the main process can be slow to answer, and a
 // rejected call here used to leave the window blank for good.
 export let settings = await bootSettings();
+let displays = await window.cozy.getDisplays();
+setDisplayOrigin(displays);
+const onThisScreen = (id) => targetDisplay(settings, displays, id) === displays.current;
 export let weather = await safe(window.cozy.getWeather(), null);
 export let weatherError = await safe(window.cozy.getWeatherError(), "");
 export let profile = await retry(() => window.cozy.getProfile(), { user: "", host: "", avatar: "" });
@@ -51,6 +55,7 @@ function backdropSource() {
 // Context handed to the widget modules: live state through getters (a
 // factory never holds a stale copy), saving, and the day panel.
 const ctx = {
+  get displays() { return displays; },
   get s() {
     return settings;
   },
@@ -95,7 +100,7 @@ let mounted = {}; // id → widget
 function widgetIds() {
   const order = arrangement().flatMap((g) => g.cols.flat());
   const ids = [...new Set([...order, ...registry.ids()])].filter((id) => registry.get(id)?.factory && settings.widgets[id]);
-  return [...ids, ...Object.keys(settings.launchers)];
+  return [...ids, ...Object.keys(settings.launchers)].filter(onThisScreen);
 }
 
 const arrangement = () => settings.arrangement || CLASSIC;
@@ -336,6 +341,8 @@ function applySettings(next) {
   document.body.classList.toggle("unlocked", !settings.layoutLocked);
   backdrop.set(backdropSource(), 15);
   const widgetsChanged =
+    prev.displayMode !== settings.displayMode ||
+    JSON.stringify(prev.widgetDisplays) !== JSON.stringify(settings.widgetDisplays) ||
     JSON.stringify(prev.widgets) !== JSON.stringify(settings.widgets) ||
     Object.keys(prev.launchers).join() !== Object.keys(settings.launchers).join();
   const layoutReset = Object.keys(settings.layout).length === 0 && Object.keys(prev.layout).length > 0;
@@ -367,7 +374,7 @@ installShapes();
 const strip = soundStrip(document.body);
 let gaming = await safe(window.cozy.getGaming(), false);
 function syncStrip() {
-  strip.sync(settings, Boolean(settings.widgets.soundStrip) && !gaming);
+  strip.sync(settings, Boolean(settings.widgets.soundStrip) && onThisScreen("soundStrip") && !gaming);
 }
 syncStrip();
 setAudioPaused(Boolean(gaming));
@@ -380,7 +387,11 @@ await bindTheme(() => {
 document.body.classList.toggle("unlocked", !settings.layoutLocked);
 syncGlassLook();
 backdrop.set(backdropSource(), 15);
-backdrop.setPaused(await safe(window.cozy.isPaused(), false));
+function setPaused(paused) {
+  document.body.classList.toggle("winter-paused", paused);
+  backdrop.setPaused(paused);
+}
+setPaused(await safe(window.cozy.isPaused(), false));
 // Plugins must sit in the registry before the first layout; a failed list
 // leaves the built-ins alone (the desktop looks exactly as without plugins).
 await loadPlugins(registry, await safe(window.cozy.plugins(), []));
@@ -389,6 +400,17 @@ mountAll();
 window.cozy.widgetsReady();
 
 window.cozy.onSettings(applySettings);
+function updateDisplays(info) {
+  displays = info;
+  setDisplayOrigin(info);
+  clipApi.alignBackdrop();
+  syncStrip();
+  syncWidgets();
+}
+window.cozy.onDisplays(updateDisplays);
+// A fast hot-plug during plugin/font loading can precede the listeners.
+updateDisplays(await window.cozy.getDisplays());
+applySettings(await bootSettings());
 // Hot reload: a change to ANY file of ANY plugin can affect a mounted
 // widget and modules already sitting in the ES-module cache (an edited
 // helper.js is served stale if only the entry is re-imported). The one
@@ -406,7 +428,7 @@ window.cozy.onPlugins((list) => {
     }
   });
 });
-window.cozy.onPaused((p) => backdrop.setPaused(p));
+window.cozy.onPaused(setPaused);
 window.cozy.onWeCurrent((c) => {
   weCurrent = c;
   invalidateWall();
@@ -429,7 +451,9 @@ window.cozy.onMedia((m) => {
 window.cozy.onStatus((s) => dispatch("status", s));
 window.cozy.onGlassResend(() => clipApi.resend());
 window.cozy.onPanelOpen(() => (panelApi.get() ? panelApi.closePanel() : panelApi.openPanel(mounted.bigClock?.el || mounted.calendar?.el)));
-window.cozy.onAlarmRing(ringAlarm);
+window.cozy.onAlarmRing((alarm) => {
+  if (displays.current === displays.primary) ringAlarm(alarm);
+});
 window.cozy.onStats((s) => {
   lastStats = s;
   dispatch("stats");

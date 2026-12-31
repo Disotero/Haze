@@ -27,6 +27,8 @@ const brokerInvoke = async (action, params) => {
 const brokerFire = (action, params) => brokerInvoke(action, params).catch(() => {});
 
 contextBridge.exposeInMainWorld("cozy", {
+  getDisplays: () => ipcRenderer.invoke("displays:get"),
+  onDisplays: on("displays:changed"),
   getSettings: () => ipcRenderer.invoke("settings:get"),
   setSettings: (patch) => (isWidgets ? brokerInvoke("settings:set", { patch }) : ipcRenderer.invoke("settings:set", patch)),
   // One entry of layout / sizes / scales / dateNotes (undefined removes it).

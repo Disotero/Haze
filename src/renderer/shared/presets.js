@@ -7,8 +7,10 @@
 
 // Most used first: this is the order of the list in the settings.
 export const WIDGETS = {
-  weather: ["Погода", "Сейчас и на день; клик открывает прогноз"],
-  bigClock: ["Часы и дата", "Крупные цифры; клик по дате — календарь, будильники, таймер"],
+  newYear: ["До Нового года", "Обратный отсчёт по местному времени, с поздравлением 1 января"],
+  winterGlobe: ["Снежный шар", "Зимний лес и падающий снег. Нажми на шар, чтобы встряхнуть его"],
+  weather: ["Погода", "Температура сейчас и прогноз на день"],
+  bigClock: ["Часы и дата", "Календарь, будильники и таймер по нажатию на дату"],
   calendar: ["Календарь", "Месяц с заметками на даты"],
   player: ["Музыка", "Что играет в любом плеере, с кнопками"],
   notes: ["Заметка", "Быстрые записи, сохраняются сами"],
@@ -21,7 +23,7 @@ export const WIDGETS = {
   pomodoro: ["Помодоро", "Таймер: 25 минут работы, 5 отдыха"],
   profile: ["Профиль", "Аватар, аптайм, блокировка и выключение"],
   quote: ["Цитата дня", "Новая каждый день, клик — следующая"],
-  photo: ["Фоторамка", "Одно фото или слайд-шоу из папки; форма — арка, круг, печенька…"],
+  photo: ["Фоторамка", "Фото или слайд-шоу из папки с выбором рамки"],
   sound: ["Звук", "Спектр того, что играет, — карточка с волной в такт"],
   soundStrip: ["Медиа волна", "Волна по нижнему краю экрана в такт музыке"],
   converter: ["Конвертер картинок", "Перетащи файл — получишь PNG, JPG, WEBP, BMP, ICO или PDF"],
@@ -41,6 +43,16 @@ const only = (...ids) => Object.fromEntries(Object.keys(WIDGETS).map((id) => [id
 
 export const PRESETS = [
   {
+    id: "winter",
+    name: "Зимний вечер",
+    desc: "Снежный шар, обратный отсчёт, погода и музыка",
+    widgets: only("winterGlobe", "newYear", "weather", "player"),
+    arrangement: [
+      { anchor: "left", valign: "center", cols: [["winterGlobe", "newYear"]] },
+      { anchor: "right", valign: "bottom", cols: [["player", "weather"]] },
+    ],
+  },
+  {
     id: "classic",
     name: "Уютная классика",
     desc: "Профиль слева, музыка, погода и система справа",
@@ -50,7 +62,7 @@ export const PRESETS = [
   {
     id: "mosaic",
     name: "Мозаика",
-    desc: "Плотная плитка у левого края, как на референсе",
+    desc: "Две колонки виджетов у левого края",
     widgets: only("profile", "worldClock", "bigClock", "converter", "weather", "player", "stats"),
     arrangement: [{ anchor: "left", valign: "center", cols: [["profile", "worldClock"], ["bigClock", "converter"], ["weather", "player", "stats"]] }],
   },
